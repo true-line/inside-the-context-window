@@ -430,7 +430,7 @@ function orbit(dt,view=camera){
   const down=.26*follow-.012-pitch+.31*boostView;
   const bottomRay=sin(down)+cos(down)*Math.tan(camera.fov*Math.PI/360);
   const near=min(distance-1.77,.95*(elevation-distance*sin(pitch))/max(.05,bottomRay));
-  if(view.near!==near){view.near=near;view.updateProjectionMatrix()}
+  if(view.near!==near){view.near=near;view.updateProjectionMatrix();}
   const centerX=m.x+offset*cos(yaw),centerZ=m.z-offset*sin(yaw);
   const x=centerX+sin(yaw)*range,z=centerZ+cos(yaw)*range;
   const lift=m.jet?(m.base===null?.55:clamp((m.y-m.base)*.66,0,.55)):(m.y-m.base)*.66;

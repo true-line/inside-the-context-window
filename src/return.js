@@ -101,7 +101,7 @@ export function signalRide(scene,fx,player,camera){
     camera.quaternion.slerp(endCamera.quaternion,land);
     // Cut away nearby branches and roofs without clipping the moving signal.
     const near=Math.min(3.2,Math.max(.12,camera.position.distanceTo(focus)-1.4));
-    if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix()}
+    if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix();}
     ring.quaternion.copy(camera.quaternion);
     return fall>=height;
   }

@@ -124,7 +124,7 @@ export class Motion{
       if(test(this.x,z))this.z=z;
       else if(!this.air&&this.node<0&&z< -4.48&&z> -52&&Math.abs(this.x-track(-z).x)<2&&Math.abs(dx)<.5){
         const a=track(-z).x+Math.sign(this.x-track(-z).x)*1.46;
-        if(test(a,z)){this.x=a;this.z=z}
+        if(test(a,z)){this.x=a;this.z=z;}
       }
       this.base=floorAt(this.x,this.z,this.islands);
       if(this.air&&!this.jet&&(this.base===null||pastRail(this.x,this.z))){
@@ -132,11 +132,11 @@ export class Motion{
       }
       if(held&&this.airTime>=holdDelay)this.burst=0;
       this.power(step,held);
-      if(!this.air){this.y=this.base;continue}
+      if(!this.air){this.y=this.base;continue;}
       const prev=this.y;
       this.vy=this.thrust?Math.min(5.4,this.vy+26*step):Math.max(-7,this.vy-gravity*step);
       this.y+=this.vy*step;
-      if(this.y>ceiling){this.y=ceiling;this.vy=0}
+      if(this.y>ceiling){this.y=ceiling;this.vy=0;}
       // Only land when crossing the top, never snap up through a shelf.
       if(this.base!==null&&this.vy<=0&&prev>=this.base-.03&&this.y<=this.base){
         this.air=this.jet=this.thrust=false;this.y=this.base;this.vy=this.burst=0;
@@ -147,7 +147,7 @@ export class Motion{
         this.node=nodeAt(this.x,this.z);
         this.step=1;
       }
-      if(this.y< -6){this.fallen=true;return}
+      if(this.y< -6){this.fallen=true;return;}
     }
   }
 }
