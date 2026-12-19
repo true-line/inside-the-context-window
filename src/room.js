@@ -1,5 +1,4 @@
 import {friendly,roles,validName} from './conduct.js';
-import {radioPhrases} from './model.js';
 
 const ttl=45000, visible=15000, bubbleLife=18000;
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -43,17 +42,13 @@ export async function room(request,db){
   }
   if(op==='say'){
     if(!uuid(data.to)||data.to===id)return error('Select another courier.');
-    const prefix=radioPhrases[role];
-    if(!roles.includes(role)||typeof data.text!=='string')return error('Select a robot voice.');
-    const tag=prefix.find(s=>data.text.startsWith(s));
-    if(!tag)return error('Check the message before sending.');
-    const message=data.text.slice(tag.length);
-    if(message.length>160||!friendly(message)||!friendly(data.text))return error('Keep chat friendly and leave out contact details.');
+    const message=data.robot;
+    if('text' in data||!friendly(message))return error('Only friendly robot messages without contact details can be sent.');
     const sent=await sql(`INSERT INTO transmissions(sender,recipient,body,sent)
-      SELECT id,?,?,? FROM couriers WHERE ${player} AND role=?
+      SELECT id,?,?,? FROM couriers WHERE ${player}
       AND EXISTS (SELECT 1 FROM couriers WHERE id=? AND seen>?)
       AND NOT EXISTS (SELECT 1 FROM transmissions WHERE sender=? AND sent>?)
-      RETURNING id`,data.to,data.text,now,...auth,role,data.to,now-visible,id,now-2000).first();
+      RETURNING id`,data.to,message,now,...auth,data.to,now-visible,id,now-2000).first();
     if(!sent)return error('Wait a moment and check that your teammate is online.',409);
     return reply({sent:true});
   }

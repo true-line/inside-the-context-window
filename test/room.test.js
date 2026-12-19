@@ -4,7 +4,6 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import worker from '../src/server.js';
 import {validName,friendly} from '../src/conduct.js';
-import {radioPhrases} from '../src/model.js';
 
 const origin='https://station.example',pose=[-.62,0,1.33,2.86,0,0,0,0];
 const auth=({id,key})=>({id,key});
@@ -48,12 +47,12 @@ test('three tabs see movements, only the selected recipient receives speech, and
   assert.deepEqual({...state.peers.find(p=>p.id===a.id)},{name:'Ana',role:'tank',pose:move,id:a.id});
   assert.ok(!JSON.stringify(state).includes(a.key));
   assert.notEqual(database.prepare('SELECT session_hash FROM couriers WHERE id=?').get(a.id).session_hash,a.key);
-  const msg={op:'say',role:a.role,...auth(a),to:b.id,text:radioPhrases.tank[1]+'Can you meet me at Memory Grove?'};
+  const msg={op:'say',...auth(a),to:b.id,robot:'Rendezvous at Memory Grove?'};
   await request(msg);
   await request(msg,409);
   const messages=(await sync(b)).messages;
   assert.equal(messages.length,1);
-  assert.equal(messages[0].body,msg.text);
+  assert.equal(messages[0].body,msg.robot);
   assert.equal(messages[0].sender,a.id);
   assert.deepEqual((await sync(c)).messages,[]);
   assert.deepEqual((await sync(a)).messages,[]);
@@ -69,7 +68,7 @@ test('sessions expire, names become available and stale messages cannot be repla
   const {join,sync,request}=setup(t);
   const a=await join('Ana'),b=await join('Bo');
   await join('ANA','tank',409);
-  await request({op:'say',...auth(a),role:'scout',to:b.id,text:radioPhrases.scout[0]+'Hello!'});
+  await request({op:'say',...auth(a),to:b.id,robot:'Greetings, unit!'});
   now+=19000;
   const state=await sync(b);
   assert.deepEqual(state.messages,[]);
@@ -87,12 +86,13 @@ test('raw, forged, unsafe, cross-origin and oversized submissions are rejected b
   const a=await join('Ana'),b=await join('Bo');
   await request({op:'sync',...auth(a),pose:['<script>']},400);
   await request({op:'join',name:'a'.repeat(4100)},413);
-  const msg={op:'say',...auth(a),role:'scout',to:b.id};
-  for(const text of ['hello',radioPhrases.scout[0],radioPhrases.scout[0]+'i hate you',radioPhrases.scout[0]+'f u c k',radioPhrases.tank[0]+'hello']){
-    await request({...msg,text},400);
+  const msg={op:'say',...auth(a),to:b.id};
+  await request({...msg,text:'hello'},400);
+  await request({...msg,text:'hello',robot:'Greetings, unit!'},400);
+  for(const robot of ['',null,4,'i hate you','f u c k','i will hurt you','I will shoot you','555 888 9999','x'.repeat(209)]){
+    await request({...msg,robot},400);
   }
-  await request({...msg,role:'tank',text:radioPhrases.tank[0]+'hello'},409);
-  await request({...msg,id:b.id,key:a.key,to:a.id,text:radioPhrases.scout[1]+'hello'},409);
+  await request({...msg,id:b.id,key:a.key,to:a.id,robot:'Greetings!'},409);
   assert.deepEqual((await sync(b)).messages,[]);
   const cross=new Request(origin+'/api/room',{method:'POST',headers:{origin:'https://other.test'}});
   assert.equal((await worker.fetch(cross,{})).status,403);
@@ -105,7 +105,7 @@ test('filters handle common obfuscation without blocking directions or role tags
     assert.equal(friendly(bad),false,bad);
   }
   for(const text of ['Class starts in 5','Meet Zoë at gate 3, not 4.', 'Where is the assistant?', '¿Dónde está Ana?', 'I am stuck!', 'Jump on the active neuron.']){
-    for(const tag of Object.values(radioPhrases).flat())assert.ok(friendly(tag+text),text);
+    assert.ok(friendly(text),text);
   }
   for(const name of ['Scout 2','Priya','José','맑은날','Cass','Tank_3'])assert.ok(validName(name),name);
 });

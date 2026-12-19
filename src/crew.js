@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {createPeer} from './characters.js';
-import {friendly,validName} from './conduct.js';
+import {validName} from './conduct.js';
 import {rewrite,cancel} from './model.js';
 import {START} from './route.js';
 
@@ -197,7 +197,7 @@ export function createCrew({scene,camera,player,m,setRole,clearControls,toast,lo
     $('mutePlayer').textContent=off?'Unmute':'Mute';
     prompt.readOnly=off||!localModel;
     preview.textContent=off?'This player is muted.':!localModel?'Player chat requires the local model.':
-      'Only you two see this. Preview uses SmolLM2 · 390 MB on first use.';
+      'Only the robot rewrite is shared. Preview uses SmolLM2 · 390 MB on first use.';
   }
   function select(peer){
     if(isRiding()||editing||!peers.has(peer.id))return;
@@ -231,16 +231,15 @@ export function createCrew({scene,camera,player,m,setRole,clearControls,toast,lo
     if(ready){await deliver();return;}
     if(isBusy()){preview.textContent='Wait for your station reply to finish.';return;}
     const text=prompt.value.trim();
-    if(!friendly(text)){
-      preview.textContent='Try a friendly message without contact details.';
+    if(!text){
+      preview.textContent='Enter a message first.';
       return;
     }
     const id=++check;
-    checking=true;preview.textContent='Checking message…';
+    checking=true;preview.textContent='Rewriting as a robot…';
     try{
-      const message=await rewrite(text,me.role,status=>{if(id===check)preview.textContent=status;});
+      const message=await rewrite(text,status=>{if(id===check)preview.textContent=status;});
       if(id!==check)return;
-      if(!friendly(message))throw new Error('Please rephrase your message.');
       ready=message;preview.textContent=message;send.hidden=false;
     }catch(err){if(id===check)preview.textContent=err.message;}
     finally{if(id===check)checking=false;}
@@ -250,7 +249,7 @@ export function createCrew({scene,camera,player,m,setRole,clearControls,toast,lo
     const peer=target,owner=me,message=ready,id=check;
     sending=true;send.disabled=true;
     try{
-      await call('say',session,{to:peer.id,role:me.role,text:message});
+      await call('say',session,{to:peer.id,robot:message});
       if(owner===me)bubble(me,message);
       if(check===id){
         prompt.value='';prompt.blur();invalidate();
