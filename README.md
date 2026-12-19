@@ -18,6 +18,20 @@ Select the shield or press **G** to enter Neuron City. An OpenAI drone threatens
 
 The round replays the latest completed SmolLM2 answer. With no model answer yet, a recorded SmolLM2 example about computer bits works offline. The highlighted text advances at visible output-token boundaries, grouping partial characters until they decode. A language model uses earlier tokens when predicting the next one. The twelve pads and interruptions are game mechanics. Pausing the replay leaves model inference, conversation history and books untouched.
 
+## Play together
+
+On the hosted Site, choose a nickname and team to join the station, or select **Play solo**. Up to 12 couriers share one station. Each tab has its own courier. Everyone in the room sees your nickname, role and movement. Scout, Healer, Tank and Engineer change your gear. All four use the same robot voice. Your progress, prompts, books and defense round stay in your tab.
+
+Pick one of 13 teams on your boarding pass. Try different uniforms and turn the courier around before joining. Your first pick is locked until the following Sunday. Open the crew list on Sunday (00:00–23:59 UTC) to switch once. Keeping your team takes no action. Nickname and role changes are independent of team choice.
+
+The server saves your team and pick time under a hash of your Site account ID or a random guest ID stored in the browser. Tabs sharing that identity share one team. Guest choices do not follow you to a different browser or survive clearing site data. If browser storage is unavailable, the guest ID lasts only for the tab.
+
+Click a courier, their name or a row in the crew list. Type a message of up to 160 characters and press Enter to preview it. SmolLM2 rewrites the message on your device in a robot voice. Common game phrases use constrained generation to keep important details intact. Threats can turn into a neutral cooldown message. Other messages use open-ended generation with basic checks. Read the preview carefully because the model can change the meaning. The first download is about 390 MB. If the model is unavailable, the message stays unsent. Press **Send** or Enter again to send only the rewrite to the server and show it in a bubble to the selected player. Use **Mute** to hide that player’s messages for this session. **×** or Escape restores the prompt bar.
+
+The server checks nicknames, message content and sending rate. The filters are English-focused, can miss abuse and can flag harmless messages. A modified client can skip local inference. Avoid sharing personal details. The server stores guest presence and recent messages in D1. Bubbles are delivered only to the recipient for up to 18 seconds and cleaned up on room activity. Leaving removes the guest and associated messages. Inactive sessions expire after 45 seconds and are cleared on the next join or profile update.
+
+The hosted build needs a D1 binding named `DB` and the ordered SQL migrations from `drizzle/`. Set `"d1": "DB"` in the hosting manifest and run `npm run build:site`. To test, open the Site in two tabs with different nicknames. The local static build is solo.
+
 ## Play locally
 
 With Node.js 22 or later and Python 3 installed, run

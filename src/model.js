@@ -1,3 +1,5 @@
+import {friendly} from './conduct.js';
+
 // The page keeps one worker warm between questions. Unloading it also aborts
 // a pending fetch or a generation stuck inside a WebAssembly call.
 let worker;
@@ -28,6 +30,21 @@ export function replyPrefixes(tokenizer, ids, answer) {
 
 export async function ask(prompt, history = [], onStatus, onText, onTokens) {
   if (active) cancel();
+  return run({ prompt, history: history.slice(-6) }, onStatus, onText, onTokens);
+}
+
+export async function rewrite(text, onStatus) {
+  if (active) throw new Error('Wait for the current reply to finish.');
+  if (!text.trim() || text.length > 160) throw new Error('Enter a message up to 160 characters.');
+  const output = await run({ kind: 'rewrite', text }, onStatus);
+  const words = line => line.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  if (!friendly(output) || !words(output) || words(output) === words(text)) {
+    throw new Error('No safe rewrite. Try different wording.');
+  }
+  return output;
+}
+
+function run(input, onStatus, onText, onTokens) {
   worker ??= new Worker('./inference.js', { type: 'module' });
   return new Promise((resolve, reject) => {
     const job = active = { reject };
@@ -57,6 +74,6 @@ export async function ask(prompt, history = [], onStatus, onText, onTokens) {
       }
     };
     watch();
-    worker.postMessage({ prompt, history: history.slice(-6) });
+    worker.postMessage(input);
   });
 }

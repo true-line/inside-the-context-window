@@ -14,6 +14,7 @@ import {portal} from './portal.js';
 import {createStation} from './station.js';
 import {createSky} from './sky.js';
 import {createCharacters} from './characters.js';
+import {createCrew} from './crew.js';
 import {createIslands,islands} from './islands.js';
 import {tokens} from './tokens.js';
 import {princess as npc,track} from './route.js';
@@ -57,13 +58,13 @@ let pulseUntil=0,nearPad=false;
 createStation(scene,fx);platform(scene,fx);fx.flush();
 paving(scene);
 const render=matchMedia("(pointer:coarse)").matches?renderer.render.bind(renderer):lightPass(renderer);
-const {player,princess,animate}=createCharacters();
+const {player,princess,animate,setRole,setTeam}=createCharacters();
 scene.add(player,princess);princess.position.set(npc.x,0,npc.z);princess.rotation.y=-.56;
 const shadow=fx.shadow(0,0,1.42,.95,.9);
 const m=new Motion(islands), words=tokens(scene,fx);
 const ride=signalRide(scene,fx,player,camera);
 const patrol=createPatrol(scene);
-let round,lastAnswer,manualView=false;
+let round,lastAnswer,crew,manualView=false;
 player.rotation.y=m.face;
 words.spawn(prompt.value);
 
@@ -178,6 +179,7 @@ function start(text){
 }
 form.onsubmit=e=>{
   e.preventDefault();
+  if(crew?.directing){crew.submit();return;}
   if(round)return;
   const text=prompt.value.trim();if(!text){prompt.focus();return}
   if(busy){prompt.blur();chat();toast('Wait for the answer or press Stop to ask another question.');return}
@@ -191,6 +193,7 @@ function showMode(){
   if(activePrompt)prompt.placeholder=replies?'Ask a follow-up…':'Start another word trail…';
 }
 function switchMode(){
+  crew?.deselect();
   replies=!replies;
   if(!replies){halt();cancel();status=''}
   showMode();hidePanel();
@@ -201,8 +204,11 @@ $('stop').onclick=halt;
 $('retry').onclick=request;
 $('peek').onclick=chat;
 $('minimize').onclick=hidePanel;
-prompt.onfocus=()=>{clearControls();if(!activePrompt)prompt.select()};
-prompt.oninput=()=>{if(!activePrompt)words.spawn(prompt.value.trim())};
+prompt.onfocus=()=>{clearControls();if(!activePrompt&&!crew?.directing)prompt.select();};
+prompt.oninput=()=>{
+  if(crew?.directing)crew.edit();
+  else if(!activePrompt)words.spawn(prompt.value.trim());
+};
 $('sound').onclick=()=>{
   sound=!sound;$('sound').setAttribute('aria-pressed',sound);
   $('waves').setAttribute('d',sound?'M16 9q3 3 0 6M19 6q6 6 0 12':'M17 9l5 6M22 9l-5 6');note(4);
@@ -259,6 +265,7 @@ function arrive(p,node=-1){
   score();
 }
 function startDefense(){
+  crew?.deselect();
   prompt.blur();document.activeElement.blur();
   round=new Defense(lastAnswer);
   arrive(circuit[1],1);
@@ -332,7 +339,7 @@ function readBook(saved){
   panel('Memory Grove',saved.prompt+(saved.reply?'\n\n'+saved.source+'\n'+saved.reply:''),'info');
 }
 function use(){
-  if(round)return;
+  if(round||crew?.directing)return;
   if(interaction==='claude'){
     panel('Princess Claude',activePrompt?'Take the first left. Jump from the glowing circle to light up Neuron City, or keep walking to catch your books in Memory Grove.':'Send me a question. Once the words fly through the gate, chase them down the railway. Look for two hidden keepsakes along the way.','info');
     talkUntil=time+6;note(12);note(14,.17);
@@ -379,7 +386,8 @@ function clearControls(){
 }
 window.addEventListener('blur',clearControls);
 window.addEventListener('keydown',e=>{
-  if(help.open||e.isComposing||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(help.open||crew?.open||e.isComposing||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.key==='Escape'&&crew?.directing){crew.deselect();return;}
   if(e.target===prompt){if(e.key==='Escape')prompt.blur();return}
   if(e.key==='Escape'){if(view)$('minimize').click();else yaw=pitch=0;return}
   if(['Enter','Space'].includes(e.code)&&e.target.tagName==='BUTTON')return;
@@ -413,18 +421,26 @@ jumpButton.onpointerup=jumpButton.onpointercancel=jumpButton.onlostpointercaptur
   if(e.pointerId===jumpPointer)jumpPointer=undefined;
 };
 jumpButton.onclick=e=>{if(!e.detail)jump()};
-let drag;
+let drag,tap;
 canvas.onpointerdown=e=>{
   if(ride.active)return;
   prompt.blur();drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);
+  tap=drag;
 };
 canvas.onpointermove=e=>{
   if(ride.active||!canvas.hasPointerCapture(e.pointerId))return;
+  if(tap&&hypot(e.clientX-tap[0],e.clientY-tap[1])<6)return;
+  tap=null;
   manualView=true;
   yaw-=(e.clientX-drag[0])*.005;
   pitch=clamp(pitch+(e.clientY-drag[1])*.004,-.78,.16);
   drag=[e.clientX,e.clientY];
 };
+canvas.onpointerup=e=>{
+  if(tap&&hypot(e.clientX-tap[0],e.clientY-tap[1])<6)crew?.pick(e.clientX,e.clientY);
+  tap=null;
+};
+canvas.onpointercancel=()=>{tap=null;};
 function updateLocation(){
   const turf=!m.jet&&!m.flight&&skyFloor(m.x,m.z,m.y+.03);
   const skyland=turf&&abs(turf.y-m.base)<.03?turf.island:null;
@@ -557,7 +573,8 @@ let previous=performance.now();
 function frame(now){
   const dt=min(.09,(now-previous)*.001);
   previous=now;
-  if(!help.open){
+  const paused=help.open||crew?.open;
+  if(!paused){
     time+=dt;
     if(ride.active){
       orbit(0,ride.endCamera);
@@ -571,13 +588,13 @@ function frame(now){
       if(m.fallen)beginReturn();
     }
   }
-  const courier=help.open||ride.active||round?undefined:m;
+  const courier=paused||ride.active||round?undefined:m;
   const pickup=library.update(time,courier);
   if(pickup){
     melody();readBook(pickup);toast('Book caught · Read it again in Memory Grove');
   }
   const activity=round?(round.blocked?0:1):busy?1:clamp(pulseUntil-time,0,1);
-  const target=patrol(time,help.open?0:dt,round);
+  const target=patrol(time,paused?0:dt,round);
   $('target').hidden=!target;
   if(target){
     target.project(camera);
@@ -590,8 +607,15 @@ function frame(now){
     collected=n;score();note([0,2,4,7,9,12,14,16][n-1]);
     if(n===total){library.add(entry);melody();toast('A book appeared in Memory Grove. Take the first branch to read it.',4800)}
   });
+  crew?.update(time,dt);
   render(scene,camera);
   $('loading').hidden=true;
   requestAnimationFrame(frame);
+}
+if(import.meta.sites){
+  // Set the camera before the boarding dialog pauses movement.
+  player.position.set(m.x,m.y,m.z);orbit(0);
+  crew=createCrew({scene,camera,renderer,player,m,setRole,setTeam,clearControls,toast,localModel,
+    isRiding:()=>ride.active,inDefense:()=>!!round,isBusy:()=>busy});
 }
 requestAnimationFrame(frame);

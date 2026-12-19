@@ -7,6 +7,9 @@ const tau = 2 * PI
 const pearl = 0xfff7f5, rubber = 0x282036, navy = 0x1a1d38, aqua = 0x36faff
 const brass = 0xf09a27, gold = 0xffce51, copper = 0xc54e0e
 const ivory = 0xffefd6, skin = 0xffae79, chestnut = 0x831f0e, auburn = 0xb03511
+const primary=solo=>({solo,slot:'primary'})
+const trim=solo=>({solo,slot:'trim'})
+const glow=solo=>({solo,slot:'glow'})
 const vec = (x,y,z)=>new T.Vector3(x,y,z)
 const joint = (parent,x=0,y=0,z=0)=>{
   const node = new T.Group()
@@ -21,13 +24,16 @@ function workshop() {
   const enamel = new T.MeshStandardMaterial({vertexColors:true, roughness:0.29, metalness:0.22, side:T.DoubleSide})
   const lit = new T.MeshBasicMaterial({vertexColors:true})
   const batches = new Map()
+  const panels = new Map()
+  let currentTeam=null
   const add = (parent,geo,color,finish=satin)=>{
     let parts = batches.get(parent)
     if(!parts) batches.set(parent,parts = new Map())
     if(!parts.has(finish)) parts.set(finish,[])
     if(geo.index) geo = geo.toNonIndexed()
     geo.deleteAttribute('uv')
-    const tint = new T.Color(color)
+    if(color.slot)geo.userData.uniform=color
+    const tint = new T.Color(color.solo??color)
     const colors = new Float32Array(geo.attributes.position.count*3)
     for(let i=0;i<colors.length;i+=3) tint.toArray(colors,i)
     geo.setAttribute('color', new T.BufferAttribute(colors,3))
@@ -36,10 +42,33 @@ function workshop() {
   function finish() {
     for (const [parent,parts] of batches) for(const [material,geos] of parts) {
       const mesh = new T.Mesh(mergeGeometries(geos),material)
+      // Preserve the color ranges of the suit parts inside each merged batch.
+      // Role accessories and the princess share materials but have no ranges.
+      let start=0
+      const ranges=[]
+      for(const g of geos){
+        const end=start+g.attributes.color.count
+        if(g.userData.uniform)ranges.push({start,end,...g.userData.uniform})
+        start=end
+      }
+      if(ranges.length)panels.set(mesh.geometry.attributes.color,ranges)
       mesh.castShadow = !material.isMeshBasicMaterial
       parent.add(mesh)
     }
     batches.clear()
+  }
+  function setTeam(palette){
+    const key=palette?[palette.primary,palette.trim,palette.glow].join('/'):null
+    if(key===currentTeam)return
+    currentTeam=key
+    const tint=new T.Color()
+    for(const [colors,ranges] of panels){
+      for(const {start,end,slot,solo} of ranges){
+        tint.set(palette?.[slot]??solo)
+        for(let i=start;i<end;i++)tint.toArray(colors.array,3*i)
+      }
+      colors.needsUpdate=true
+    }
   }
   function ball(node,color,x,y,z,rx,ry=rx,rz=rx,finish,tilt=0,n=10){
     add(node,new T.SphereGeometry(1,n,Math.max(6,n*0.65|0)).scale(rx,ry,rz).rotateZ(tilt).translate(x,y,z),color,finish)
@@ -57,7 +86,7 @@ function workshop() {
     const curve = new T.CatmullRomCurve3(points.map(p=>vec(...p)))
     add(node,new T.TubeGeometry(curve,points.length*3,r,6),color,finish)
   }
-  return {add,ball,box,rod,line,enamel,lit,finish}
+  return {add,ball,box,rod,line,enamel,lit,finish,setTeam}
 }
 
 function jetpack(body,{ball,rod,box,enamel,lit}) {
@@ -68,19 +97,19 @@ function jetpack(body,{ball,rod,box,enamel,lit}) {
     const x=.202*s
     const ring=(low,high,bottom,top,color,finish=enamel)=>
       rod(body,color,[x,low,-.224],[x,high,-.224],bottom,top,finish)
-    ring(.047,.224,.058,.058,pearl)
-    ball(body,0xff7711,x,.23,-.224,.059,.056,.059,enamel)
-    ring(.202,.23,.061,.061,brass)
+    ring(.047,.224,.058,.058,primary(pearl))
+    ball(body,primary(0xff7711),x,.23,-.224,.059,.056,.059,enamel)
+    ring(.202,.23,.061,.061,trim(brass))
     ring(.171,.202,.059,.059,navy)
-    ring(.18,.191,.06,.06,aqua,lit)
-    box(body,0xf9690e,x,.115,-.279,.033,.079,.015,.007,enamel)
-    ring(.017,.055,.054,.062,0xff7711)
+    ring(.18,.191,.06,.06,glow(aqua),lit)
+    box(body,trim(0xf9690e),x,.115,-.279,.033,.079,.015,.007,enamel)
+    ring(.017,.055,.054,.062,trim(0xff7711))
     ring(-.037,.017,.067,.038,navy)
-    ring(-.054,-.034,.068,.068,brass)
-    ring(-.063,-.054,.059,.061,aqua,lit)
+    ring(-.054,-.034,.068,.068,trim(brass))
+    ring(-.063,-.054,.059,.061,glow(aqua),lit)
     const mouth=[x,0,0]
     rod(plume,0xf7ffff,mouth,[x+s*.041,-.46,-.052],.052,.004,lit)
-    rod(plume,0x06f6ff,mouth,[x+s*.075,-.72,-.087],.077,.001,fringe)
+    rod(plume,glow(0x06f6ff),mouth,[x+s*.075,-.72,-.087],.077,.001,fringe)
   }
   const sparks=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial(),22)
   sparks.boundingSphere=new T.Sphere(vec(0,-.47,0),.8)
@@ -106,74 +135,164 @@ function jetpack(body,{ball,rod,box,enamel,lit}) {
   }
 }
 
+const roleColors={scout:0x44fff4,healer:0x69f5a4,tank:0xffb444,engineer:0xbb97ff}
+
+// One lit batch covers both status displays. The helmet mount follows head motion.
+function equipment(kit,body,helmet){
+  const {box,rod,add,lit,enamel}=kit
+  let role=null,mount,display
+  function setRole(next){
+    if(typeof next!=='string'||!Object.hasOwn(roleColors,next))next=null
+    if(next===role)return
+    if(role){
+      for(const group of [mount,display]){
+        group.removeFromParent()
+        for(const mesh of group.children)mesh.geometry.dispose()
+      }
+      mount=display=null
+    }
+    role=next
+    if(!role)return
+    const color=roleColors[role]
+    mount=joint(helmet)
+    display=joint(body)
+    for(const s of [-1,1]){
+      const z=s>0?.147:-.315
+      add(display,new T.BoxGeometry(.143,.136,.013).translate(0,.15,z),navy,lit)
+      const mark=(x,y,w,h,a=0)=>add(display,
+        new T.BoxGeometry(w,h,.006).rotateZ(a).translate(x,y+.15,z+s*.01),color,lit)
+      if(role==='healer'){
+        mark(0,0,.102,.032);mark(0,0,.032,.102)
+      }else if(role==='engineer'){
+        mark(0,0,.072,.072,PI/4)
+      }else{
+        for(const side of [-1,1]){
+          if(role==='tank'){
+            mark(side*.035,.012,.024,.066)
+            mark(side*.019,-.029,.024,.058,side*-1)
+          }else{
+            for(const y of [-.021,.021])mark(side*.022,y,.055,.021,-side*.49)
+          }
+        }
+        if(role==='tank')mark(0,.035,.092,.021)
+      }
+    }
+    if(role==='healer'){
+      // A hovering medical beacon with a cross facing either approach.
+      add(mount,new T.TorusGeometry(.205,.014,6,28).rotateX(PI/2),color,lit)
+      box(mount,navy,0,0,0,.132,.119,.032,.014,enamel)
+      add(mount,new T.BoxGeometry(.102,.033,.044),color,lit)
+      add(mount,new T.BoxGeometry(.033,.102,.044),color,lit)
+    }else if(role==='engineer'){
+      // The inspection wheel rotates between the two antennae.
+      rod(mount,navy,[0,0,-.022],[0,0,.022],.071,.071,enamel)
+      for(let i=0;i<8;i++){
+        const a=i*PI/4
+        add(mount,new T.BoxGeometry(.036,.04,.045).translate(0,.076,0).rotateZ(-a),color,lit)
+      }
+      rod(mount,color,[0,0,-.026],[0,0,.026],.059,.059,lit)
+      rod(mount,navy,[0,0,-.03],[0,0,.03],.029,.029,enamel,6)
+    }else for(const s of [-1,1]){
+      if(role==='scout'){
+        for(const y of [.003,.071]){
+          box(mount,navy,s*.277,y,0,.054,.179,.056,.018,enamel,-s*.7)
+          box(mount,color,s*.283,y+.01,0,.027,.14,.065,.011,lit,-s*.7)
+        }
+      }else{
+        box(mount,navy,s*.222,0,0,.132,.252,.245,.047,enamel,s*.12)
+        box(mount,color,s*.229,.016,0,.119,.124,.257,.033,lit,s*.12)
+        box(mount,navy,s*.273,.016,0,.045,.092,.157,.017,enamel,s*.12)
+      }
+    }
+    kit.finish()
+    update(0)
+  }
+  function update(t){
+    if(role==='healer')mount.position.y=.282+.012*sin(3*t)
+    if(role==='engineer'){mount.position.set(0,.302,.006);mount.rotation.z=t*1.72}
+    if(role==='scout')mount.rotation.x=.16*sin(4*t)
+    if(role==='tank')mount.position.y=.009*sin(3*t)
+  }
+  return {setRole,update}
+}
+
 function courier(kit) {
   const {ball,box,rod,line,enamel,lit}=kit
   const player = new T.Group()
   const body = joint(player,0,0.325)
   const helmet = joint(body,0,0.455)
   const limbs = []
-  ball(body,pearl,0,.127,0,.151,.183,.126)
+  ball(body,primary(pearl),0,.127,0,.151,.183,.126)
   rod(body,navy,[0,.221,0],[0,.268,0],.148,.129,enamel,24)
-  rod(body,brass,[0,.23,0],[0,.245,0],.146,.146,enamel,24)
+  rod(body,trim(brass),[0,.23,0],[0,.245,0],.146,.146,enamel,24)
   rod(body,rubber,[0,.052,0],[0,.078,0],.146,.148)
-  box(body,brass,0,.064,.137,.065,.035,.018,.008,enamel)
+  box(body,trim(brass),0,.064,.137,.065,.035,.018,.008,enamel)
   box(body,navy,0,.156,.123,.116,.064,.015)
-  box(body,aqua,-.018,.159,.134,.048,.012,.004,.002,lit)
-  ball(body,0xff8839,.03,.159,.134,.009,.009,.006,lit)
+  box(body,glow(aqua),-.018,.159,.134,.048,.012,.004,.002,lit)
+  ball(body,glow(0xff8839),.03,.159,.134,.009,.009,.006,lit)
   // Helmet, inset visor and luminous eyes.
-  ball(helmet,pearl,0,0,0,.223,.216,.214,enamel,0,24)
-  ball(helmet,0xd3782a,0,-.012,.099,.209,.17,.145,enamel,0,24)
+  // Sweep the helmet from ear to ear, with two continuous racing stripes.
+  // Adjacent bands meet at the same normals and share a single draw call.
+  let angle=0
+  for(const [end,steps,paint] of [[1.32,6,primary],[1.41,2,trim],[1.5,2,primary],[1.77,2,trim],[PI,6,primary]]){
+    const band=new T.SphereGeometry(1,24,steps,0,tau,angle,end-angle)
+    kit.add(helmet,band.rotateZ(PI/2).scale(.223,.216,.214),paint(pearl),enamel)
+    angle=end
+  }
+  ball(helmet,trim(0xd3782a),0,-.012,.099,.209,.17,.145,enamel,0,24)
   ball(helmet,0x131222,0,-.012,.107,.211,.166,.15,enamel,0,24)
   ball(helmet,0x163354,0,-.012,.133,.195,.145,.139,enamel,0,24)
-  line(helmet,aqua,[[-.028,-.046,.269],[0,-.057,.267],[.028,-.046,.269]],.004,lit)
+  line(helmet,glow(aqua),[[-.028,-.046,.269],[0,-.057,.267],[.028,-.046,.269]],.004,lit)
   line(helmet,0xadb5cc,[[-.197,-.087,-.067],[-.114,-.085,-.165],[0,-.083,-.198],[.114,-.085,-.165],[.197,-.087,-.067]],.004)
   for(const s of [-1,1]){
-    ball(helmet,aqua,s*.074,.003,.263,.015,.035,.007,lit)
+    ball(helmet,glow(aqua),s*.074,.003,.263,.015,.035,.007,lit)
     rod(helmet,navy,[s*.196,-.012,.009],[s*.235,-.012,.009],.085,.075,enamel,24)
-    rod(helmet,aqua,[s*.235,-.012,.009],[s*.244,-.012,.009],.066,.066,lit,24)
-    rod(helmet,pearl,[s*.244,-.012,.009],[s*.256,-.012,.009],.053,.045,enamel,24)
-    ball(helmet,brass,s*.074,.189,-.035,.036,.025,.032,enamel)
+    rod(helmet,glow(aqua),[s*.235,-.012,.009],[s*.244,-.012,.009],.066,.066,lit,24)
+    rod(helmet,trim(pearl),[s*.244,-.012,.009],[s*.256,-.012,.009],.053,.045,enamel,24)
+    ball(helmet,trim(brass),s*.074,.189,-.035,.036,.025,.032,enamel)
     rod(helmet,navy,[s*.074,.19,-.035],[s*.118,.37,-.065],.009,.005,enamel)
     ball(helmet,0x347ea9,s*.118,.37,-.065,.032,.032,.032,enamel)
-    ball(helmet,aqua,s*.118,.378,-.065,.032,.03,.032,lit)
+    ball(helmet,glow(aqua),s*.118,.378,-.065,.032,.03,.032,lit)
     line(body,rubber,[[s*.118,.07,-.095],[s*.116,.2,-.085],[s*.102,.24,.055],[s*.089,.065,.109]],.019)
     // Split hip and knee joints for the stride and mid-air tuck.
     const leg = joint(body,s*.079,.024,0)
     const knee = joint(leg,0,-.158,0)
     const arm = joint(body,s*.159,.193,0)
     limbs.push({s,leg,knee,arm})
-    ball(leg,pearl,0,-.069,0,.067,.104,.071)
+    ball(leg,primary(pearl),0,-.069,0,.067,.104,.071)
     rod(leg,navy,[0,-.112,0],[0,-.143,0],.065,.061)
-    ball(knee,0xe8e1e4,0,-.024,0,.061,.085,.065)
-    ball(knee,pearl,0,-.107,.011,.073,.068,.092)
+    ball(knee,trim(0xe8e1e4),0,-.024,0,.061,.085,.065)
+    ball(knee,primary(pearl),0,-.107,.011,.073,.068,.092)
     box(knee,navy,0,-.149,.015,.146,.055,.189,.026)
-    box(knee,pearl,0,-.125,.023,.148,.041,.181,.02)
-    box(knee,brass,0,-.098,-.073,.052,.028,.013)
-    ball(arm,pearl,0,-.044,0,.065,.099,.069)
-    rod(arm,copper,[0,-.082,0],[0,-.105,0],.067,.066)
-    ball(arm,pearl,0,-.137,.009,.06,.079,.061)
+    box(knee,trim(pearl),0,-.125,.023,.148,.041,.181,.02)
+    box(knee,glow(brass),0,-.098,-.073,.052,.028,.013)
+    ball(arm,primary(pearl),0,-.044,0,.065,.099,.069)
+    rod(arm,trim(copper),[0,-.082,0],[0,-.105,0],.067,.066)
+    ball(arm,primary(pearl),0,-.137,.009,.06,.079,.061)
     rod(arm,navy,[0,-.174,.017],[0,-.202,.023],.06,.058)
     ball(arm,rubber,0,-.232,.033,.053,.064,.055)
     ball(arm,rubber,-s*.03,-.219,.072,.027,.039,.025)
   }
   // Orange hard-shell pack with a recessed status display, guards and latches.
   box(body,rubber,0,.14,-.143,.284,.322,.1,.039)
-  box(body,0xf86a07,0,.143,-.202,.294,.31,.121,.034,enamel)
-  box(body,0xb54411,0,.144,-.256,.234,.247,.026,.012)
-  box(body,0xff8616,0,.145,-.268,.215,.229,.027,.013)
-  box(body,0x57353a,0,.148,-.281,.15,.151,.028,.013,enamel)
-  box(body,0x0598b8,0,.15,-.297,.12,.119,.012,.006,lit)
-  box(body,aqua,0,.15,-.304,.089,.088,.006,.004,lit)
+  box(body,primary(0xf86a07),0,.143,-.202,.294,.31,.121,.034,enamel)
+  box(body,trim(0xb54411),0,.144,-.256,.234,.247,.026,.012)
+  box(body,primary(0xff8616),0,.145,-.268,.215,.229,.027,.013)
+  box(body,trim(0x57353a),0,.148,-.281,.15,.151,.028,.013,enamel)
+  box(body,primary(0x0598b8),0,.15,-.297,.12,.119,.012,.006,lit)
+  box(body,glow(aqua),0,.15,-.304,.089,.088,.006,.004,lit)
   for(const s of [-1,1]){
     for(const y of [.025,.262]){
-      box(body,0x762e10,s*.127,y,-.236,.047,.048,.064)
-      ball(body,brass,s*.127,y,-.271,.011,.011,.006,enamel)
+      box(body,trim(0x762e10),s*.127,y,-.236,.047,.048,.064)
+      ball(body,primary(brass),s*.127,y,-.271,.011,.011,.006,enamel)
     }
-    box(body,brass,s*.15,.147,-.2,.021,.08,.075,.009,enamel)
+    box(body,trim(brass),s*.15,.147,-.2,.021,.08,.075,.009,enamel)
   }
   const exhaust=jetpack(body,kit)
+  const gear=equipment(kit,body,helmet)
   let phase=0, run=0, air=0, boost=0, tuck=0
   function update(t,dt,speed,jump,thrust,returning){
+    gear.update(t)
     run = T.MathUtils.damp(run,speed,14,dt)
     air = T.MathUtils.damp(air,jump?1:0,18,dt)
     boost = T.MathUtils.damp(boost,thrust&&!returning?1:0,16,dt)
@@ -193,7 +312,7 @@ function courier(kit) {
       knee.rotation.x=(Math.max(0,s*cos(phase))*.82*run+.44*air)*free+(.68+.19*kick)*boost+1.59*tuck
     }
   }
-  return {player,update}
+  return {player,update,setRole:gear.setRole}
 }
 
 // Sew a sequence of rings, optionally opening a wedge in the front for the cape.
@@ -444,11 +563,39 @@ export function createCharacters() {
   kit.finish()
   return {
     player:astronaut.player,
+    setRole:astronaut.setRole,
+    setTeam:kit.setTeam,
     princess:claude.princess,
     // Time and frame delta are in seconds. Speed is a fraction of full stride.
     animate(t,dt,speed=0,jump=false,talking=false,thrust=false,returning=false) {
       astronaut.update(t,dt,speed,jump,thrust,returning)
       claude.update(t,dt,talking)
+    }
+  }
+}
+
+export function createPeer(){
+  const kit=workshop()
+  const {player,update,setRole}=courier(kit)
+  kit.finish()
+  // Track only this rig's resources. Name tags and other scene attachments
+  // added by the caller have their own lifetime.
+  const owned=new Set()
+  player.traverse(node=>{
+    if(!node.isMesh)return
+    owned.add(node.geometry).add(node.material)
+    if(node.isInstancedMesh)owned.add(node)
+  })
+  return {
+    player,setRole,setTeam:kit.setTeam,
+    animate(t,dt,speed=0,jump=false,talking=false,thrust=false,returning=false){
+      update(t,dt,speed,jump,thrust,returning)
+    },
+    dispose(){
+      player.removeFromParent()
+      setRole(null)
+      for(const resource of owned)resource.dispose()
+      owned.clear()
     }
   }
 }
