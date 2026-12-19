@@ -1,3 +1,4 @@
+import {modelProgress} from '../src/progress.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parts,track,lanes,START} from '../src/route.js';
@@ -60,4 +61,20 @@ test('a local worker streams, keeps three turns, cancels and restarts',async t=>
   const retry=ask('new');assert.notEqual(old,instance);
   instance.send({error:'No connection'});
   await assert.rejects(retry,/No connection/);
+});
+
+
+test('a 20 KB/s download stays alive while duplicate byte counts do not reset the watchdog',()=>{
+  let now=0;
+  const messages=[];
+  const progress=modelProgress(msg=>messages.push({now,...msg}),()=>now);
+  for(now=0;now<=200000;now+=1000){
+    progress({file:'model.onnx',status:'progress',loaded:now*20});
+    assert.ok(now-messages.at(-1).now<120000);
+  }
+  assert.deepEqual(messages.filter(m=>m.status).map(m=>m.status),['Loading SmolLM2 · 0%','Loading SmolLM2 · 1%']);
+  const n=messages.length;
+  now+=180000;
+  progress({file:'model.onnx',status:'progress',loaded:4000000});
+  assert.equal(messages.length,n);
 });

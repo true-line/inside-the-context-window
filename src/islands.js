@@ -202,6 +202,7 @@ function telescope(fx,{x,y,z}) {
 function prize(scene,fx,isle,grove){
   const group=new T.Group(), {block,instance,flush}=effects(group);
   const light=fx.glow(isle.x,isle.y+1.11,isle.z,2.3,grove?0xff79c8:cyan,.5);
+  const shadow=grove?fx.shadow(isle.x,isle.z,1.48,.98,.9,isle.y+.04):null;
   if(grove) {
     for(const k of [-1,1]){
       block(k*.216,0,0,.46,.054,.59,0xce4386,false,k*.33);
@@ -225,6 +226,10 @@ function prize(scene,fx,isle,grove){
     group.position.set(isle.x,isle.y+1.1+.113*Math.sin(t*2.3),isle.z);
     group.rotation.y=t*.95;
     light.position.y=group.position.y;
+    if(shadow){
+      shadow.visible=group.visible;
+      shadow.rotation.z=group.rotation.y;
+    }
   };
 }
 

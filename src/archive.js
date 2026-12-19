@@ -6,6 +6,9 @@ import {islands} from './islands.js';
 // exchanges so replies arriving after collection fill the same books.
 export function archive(scene,fx){
   const memories=[], grove=islands[0];
+  // Books are reused when a new exchange shifts the memory list.
+  const caught=new WeakSet();
+  let caughtThisJump=false;
   const books=Array.from({length:6},(_,i)=>{
     const group=new T.Group();
     const cover=new T.MeshStandardMaterial({color:[0xd14267,0x37b096,0x4985cf,0xeb7728,0x9b67ed,0x3dbabe][i]});
@@ -24,6 +27,7 @@ export function archive(scene,fx){
     group.add(fx.glow(0,0,-.12,1.5,0xff9621,.64));scene.add(group);
     return group;
   });
+  const shadows=books.map(()=>fx.shadow(0,0,1.03,.7,.86,grove.y+.036));
   const x=16,z=-56.81;
   const {block,soft,glow}=fx;
   for(let s of [-1,1]){
@@ -57,14 +61,32 @@ export function archive(scene,fx){
       memories.unshift(entry);memories.length=Math.min(memories.length,books.length);
       write(entry.prompt);
     },
-    update(t){
+    update(t,player){
+      if(player&&!player.air)caughtThisJump=false;
+      let pickup;
       books.forEach((book,i)=>{
-        book.visible=i<memories.length;
+        const entry=memories[i];
+        const shadow=shadows[i];
+        shadow.visible=book.visible=!!entry&&!caught.has(entry);
         const a=.4*t+i*Math.PI*2/Math.max(memories.length,1);
         if(!book.visible)return;
         book.position.set(grove.x+Math.sin(a)*1.52,grove.y+1.55+Math.sin(2*a)*.17,grove.z+Math.cos(a)*1.52);
         book.rotation.set(.2,-a,.16);
+        shadow.position.x=book.position.x;
+        shadow.position.z=book.position.z;
+        shadow.rotation.z=-a;
+        shadow.renderOrder=2;
+        if(!player?.air||caughtThisJump)return;
+        // Motion tracks the courier's feet. Check reach around the torso.
+        const {x,y,z}=book.position;
+        if(Math.hypot(player.x-x,player.z-z)<.7&&Math.abs(player.y+.6-y)<.82){
+          pickup=entry;
+          caught.add(entry);
+          shadow.visible=book.visible=false;
+          caughtThisJump=true;
+        }
       });
+      return pickup;
     }
   };
 }

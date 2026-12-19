@@ -1,3 +1,6 @@
+import {createWeb} from './web.js';
+import {createNeurons} from './neurons.js';
+import {circuit,exit,padAt} from './circuit.js';
 import {archive} from './archive.js';
 import {paving,lightPass} from "./lighting.js";
 import * as T from 'three';
@@ -42,6 +45,9 @@ light(1.6,2,-3.6,0x05dfff,26,8);light(-3.9,2.1,.6,0xff8524,16,6);light(4.68,2.25
 const fx=effects(scene);
 const skyTick=createSky(scene,fx),gateTick=portal(scene,fx),islandTick=createIslands(scene,fx);
 const library=archive(scene,fx);
+const webTick=createWeb(scene,fx),neuronTick=createNeurons(scene,fx);
+const visited=new Set();
+let pulseUntil=0,nearPad=false;
 createStation(scene,fx);platform(scene,fx);fx.flush();
 paving(scene);
 const render=matchMedia("(pointer:coarse)").matches?renderer.render.bind(renderer):lightPass(renderer);
@@ -114,7 +120,7 @@ async function request(text){
     busy=false;live='';turns.push({role:'assistant',content:answer});
     if(turns.length>30)turns.splice(0,2);
     progress('SmolLM2 · Reply ready'); note(7);note(12,.15);
-    if(!view&&!controls.size&&!ahead&&!side)chat();
+    if(!view&&!controls.size&&!ahead&&!side&&!m.air)chat();
   }catch(err){
     if(id!==job)return;
     busy=false;live='';turns.pop();progress('Model unavailable');
@@ -122,10 +128,16 @@ async function request(text){
   }
 }
 function score(){
+  if(m.node>=0){
+    $('score').hidden=false;
+    $('score').textContent='Layer '+circuit[m.node].layer+' / 10  ·  '+visited.size+' of '+(exit-1)+' lit';
+    return;
+  }
   $('score').hidden=!activePrompt;
   $('score').textContent=collected===words.count()?'✦  All words found':'Words  '+collected+' / '+words.count();
 }
 function start(text){
+  pulseUntil=time+3;
   entry={prompt:text};
   activePrompt=text;pending='';prompt.value='';prompt.placeholder='Ask a follow-up…';
   words.spawn(text);words.launch(time);collected=0;score();melody();
@@ -161,9 +173,9 @@ $('sound').onclick=()=>{
 function showHelp(){
   clearControls();
   $('route').replaceChildren();
-  [...islands,{name:'Crown Terrace',collected:visitedCastle}].forEach((a,i)=>{
+  [...islands,{name:'Neuron City',collected:visited.size===exit-1},{name:'Crown Terrace',collected:visitedCastle}].forEach((a,i)=>{
     const row=document.createElement('div');
-    row.textContent=(a.collected?'✓  ':'◇  ')+a.name+' · '+['first left','second right','end of the line'][i];
+    row.textContent=(a.collected?'✓  ':'◇  ')+a.name+' · '+['first left','second right','jump from the first bridge','end of the line'][i];
     $('route').appendChild(row);
   });
   $('modelInfo').textContent=mode==='ai'?'SmolLM2 · Local replies can be inaccurate. The last three exchanges provide context.':'Explore at your own pace. Turn on local AI for answers as you walk.';
@@ -173,15 +185,18 @@ $('help').onclick=showHelp;
 $('resume').onclick=$('close').onclick=()=>help.close();
 $('change').onclick=()=>{help.close();settings()};
 function home(){
-  m.reset();yaw=pitch=0;moved=false;player.rotation.y=m.face;
+  m.reset();score();yaw=pitch=0;moved=false;player.rotation.y=m.face;
   if(view!=='mode')hidePanel();
   follow=0;
   note();note(7,.1);
 }
 $('home').onclick=home;
+function readBook(saved){
+  panel('Memory Grove',saved.prompt+(saved.reply?'\n\n'+saved.reply:''),'info');
+}
 function use(){
   if(interaction==='claude'){
-    panel('Princess Claude',activePrompt?'Your words are waiting on the rails. Take the first left for Memory Grove, or follow the next branch to the telescope. I’ll keep your station open.':'Send me a question. Once the words fly through the gate, chase them down the railway. Look for two hidden keepsakes along the way.','info');
+    panel('Princess Claude',activePrompt?'Take the first left. Jump from the glowing circle to light up Neuron City, or keep walking to catch your books in Memory Grove.':'Send me a question. Once the words fly through the gate, chase them down the railway. Look for two hidden keepsakes along the way.','info');
     talkUntil=time+6;note(12);note(14,.17);
   }else if(interaction==='keys'){
     prompt.focus();note(2);
@@ -191,7 +206,7 @@ function use(){
       const card=document.createElement('button');
       card.textContent=saved.prompt;
       card.onclick=()=>{
-        panel('Memory Grove',saved.prompt+(saved.reply?'\n\n'+saved.reply:''),'info');
+        readBook(saved);
         prompt.value=saved.prompt;
       };
       $('messages').appendChild(card);
@@ -202,7 +217,17 @@ function use(){
   }
 }
 $('talk').onclick=use;
-function jump(){if(m.jump())note(-9,0,.23)}
+function jump(){
+  if(help.open)return;
+  const {dx,dz}=direction();
+  if(m.jump(dx,dz)){
+    if(m.flight){
+      moved=true;
+      if(view==='chat')hidePanel();
+    }
+    note(-9,0,.23);
+  }
+}
 function clearControls(){
   controls.clear();side=ahead=0;$('joystick').firstElementChild.style.transform='';
 }
@@ -230,7 +255,7 @@ function stick(e){
 }
 joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);stick(e)};
 joy.onpointermove=e=>{if(joy.hasPointerCapture(e.pointerId))stick(e)};
-joy.onlostpointercapture=clearControls;$('jump').onpointerdown=jump;
+joy.onlostpointercapture=clearControls;$('jump').onclick=jump;
 let drag;
 canvas.onpointerdown=e=>{
   prompt.blur();drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);
@@ -244,7 +269,10 @@ canvas.onpointermove=e=>{
 function updateLocation(){
   const island=islands.find(a=>hypot(m.x-a.x,m.z-a.z)<4.6);
   const castle=m.z<-51.8;
-  const place=island?.name??(castle?'Crown Terrace':m.z<-4.5?'Token Express':'Token Station');
+  const pad=!m.air&&padAt(m.x,m.z)!==undefined;
+  if(pad&&!nearPad)toast('Neuron City · '+(matchMedia('(pointer:coarse)').matches?'Tap jump':'Press Space')+' to ride a signal',2400);
+  nearPad=pad;
+  const place=m.node>=0||m.flight?'Neuron City':island?.name??(castle?'Crown Terrace':m.z<-4.5?'Token Express':'Token Station');
   if($('location').textContent!==place)$('location').textContent=place;
   if(island&&!island.collected&&hypot(m.x-island.x,m.z-island.z)<1.4){
     island.collected=true;melody();toast(island===islands[0]?'Memory Grove · Found the book of context':'Lens Lookout · Found the attention lens');
@@ -261,20 +289,39 @@ function updateLocation(){
   $('home').hidden=!moved&&!yaw&&!pitch;
 }
 const pressed=(a,b)=>Number(controls.has(a)||controls.has(b));
-function move(dt){
+function direction(){
   let forward=ahead+pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown');
   let across=side+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft');
   const size=max(hypot(forward,across),1);
   forward/=size;across/=size;
-  let dx=across*cos(yaw)-forward*sin(yaw),dz=-across*sin(yaw)-forward*cos(yaw);
-  if(abs(across)<.04&&abs(forward)>.1&&abs(yaw)<.02&&m.z> -56.1&&m.z<=(forward>0?1.5:-4.1)){
+  return {across,forward,dx:across*cos(yaw)-forward*sin(yaw),dz:-across*sin(yaw)-forward*cos(yaw)};
+}
+function move(dt){
+  let {across,forward,dx,dz}=direction();
+  if(m.node<0&&!m.flight&&abs(across)<.04&&abs(forward)>.1&&abs(yaw)<.02&&m.z> -56.1&&m.z<=(forward>0?1.5:-4.1)){
     const target=track(-m.z+Math.sign(forward)*1.9);
     if(abs(m.x-target.x)<(m.z>-4?3.1:2.7)){
       dx=clamp((target.x-m.x)*.58,-.72,.72)*abs(forward);
       dz=-Math.sign(forward)*Math.sqrt(max(0,forward*forward-dx*dx));
     }
   }
+  const flight=m.flight;
   m.move(dx,dz,dt);
+  if(flight&&!m.flight){
+    pulseUntil=time+1.4;
+    if(m.node>=0){
+      const first=!visited.has(m.node);
+      visited.add(m.node);
+      note(2+circuit[m.node].layer,.02,.6);
+      if(first&&visited.size===exit-1){melody();toast('All 12 neurons lit · The whole network is firing')}
+      else if(m.node===2)toast('Choose a branch · Aim left or right and jump',2200);
+      else if(m.node===1)toast('Keep jumping to pass the signal onward',1900);
+    }else{
+      nearPad=true;
+      melody();toast('Signal delivered · Back on the railway');
+    }
+    score();
+  }
   if(m.speed>.04){
     moved=true;
     if(view==='chat'||view==='books'||(view==='info'&&!interaction))hidePanel();
@@ -283,6 +330,7 @@ function move(dt){
   document.body.classList.toggle('travelling',moved);
   const a=m.face-player.rotation.y;
   player.rotation.y+=Math.atan2(sin(a),cos(a))*(1-Math.exp(-16*dt));
+  shadow.visible=!m.flight;
   shadow.position.set(m.x,m.base+.025,m.z);shadow.material.opacity=.88-.42*(m.y-m.base);
   animate(time,dt,m.speed,m.air,time<talkUntil);
   updateLocation();
@@ -310,7 +358,13 @@ function frame(now){
   const dt=min(.09,(now-previous)*.001);
   previous=now;
   if(!help.open){time+=dt;move(dt);orbit(dt)}
-  library.update(time);gateTick(time);skyTick(time);islandTick(time);
+  const pickup=library.update(time,help.open||view==='mode'?undefined:m);
+  if(pickup){
+    melody();readBook(pickup);toast('Book caught · Read it again in Memory Grove');
+  }
+  const activity=busy?1:clamp(pulseUntil-time,0,1);
+  webTick(time,activity);neuronTick(time,visited,activity);
+  gateTick(time);skyTick(time);islandTick(time);
   words.update(time,m,camera,(n,total)=>{
     collected=n;score();note([0,2,4,7,9,12,14,16][n-1]);
     if(n===total){library.add(entry);melody();toast('A book appeared in Memory Grove. Take the first branch to read it.',4800)}

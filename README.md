@@ -2,6 +2,12 @@
 
 Token Station is a 3D railway in a language model. Write a prompt, follow its words through the gate and take the side bridges to Memory Grove and Lens Lookout. The last six completed trails become books you can reopen in the grove. A new question starts another trail without resetting the world.
 
+## Explore the network
+
+Take the first left off the railway. Jump from the luminous circle on the Memory Grove bridge to enter Neuron City. Jump again to follow the signal, or aim toward a connected neuron as you jump. The circuit splits in two and rejoins. Return by the other branch to light all 12 neurons. The visual pulses respond to prompt submissions, model activity and landings. They illustrate the network metaphor and do not display internal model activations.
+
+In Memory Grove, use a floating book’s shadow to line up a jump. Catching a book opens the saved exchange. The book stays available through the grove’s reading menu.
+
 ## Play locally
 
 With Node.js 22 or later and Python 3 installed, run
