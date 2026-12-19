@@ -13,26 +13,40 @@
   <header>
     <div id="place"><i></i><span id="location">Token Station</span></div>
     <nav>
+      <button id="defend" title="Defend the signal (G)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m12 2 9 4v5c0 6-5 9-9 11-4-2-9-5-9-11V6zM6 12h3l2-4 2 8 2-4h3"/></svg><span>Defend</span></button>
       <button id="home" aria-label="Return to station" title="Return to station (R)" hidden><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8M5 10v10h5v-6h4v6h5V10"/></svg></button>
       <button id="sound" title="Toggle sound" aria-label="Toggle sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z"/><path id="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/></svg></button>
       <button id="help" aria-label="Controls and route" title="Controls and route (H)">?</button>
     </nav>
   </header>
-  <div id="score" hidden></div>
+  <div id="readouts">
+    <div id="score" hidden></div>
+    <div id="power" hidden>
+      <svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg>
+      Jetpack <span></span><strong></strong>
+    </div>
+  </div>
   <div id="notice" hidden role="status"></div>
+  <div id="target" hidden>OpenAI</div>
+  <aside id="mission" hidden>
+    <div class="row"><strong id="objective" role="status"></strong><span id="online"></span></div>
+    <div id="meter"></div>
+    <div id="question"></div>
+    <div id="transcript"></div>
+    <div class="row"><small id="lesson"></small><button id="rally" hidden>Back to pads</button><button id="again" hidden>Again</button></div>
+  </aside>
   <div id="joystick"><div></div></div>
-  <button id="jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="m6 12 6-7 6 7M12 5v13M5 21h14"/></svg></button>
+  <button id="jump" aria-label="Jump or hold to fly"><svg viewBox="0 0 24 24"><path d="m6 12 6-7 6 7M12 5v13M5 21h14"/></svg></button>
   <div id="dock">
     <button id="talk" hidden></button>
     <section id="panel" hidden>
-      <div class="row"><strong id="speaker"></strong><button aria-label="Minimize" id="minimize">−</button></div>
+      <div class="row"><strong id="speaker" role="status"></strong><button aria-label="Minimize" id="minimize">−</button></div>
       <div id="messages" role="log"></div>
-      <div class="row" id="choices" hidden>
-        <button id="explore">Explore only</button><button id="download" class="primary">Load model</button>
-      </div>
-      <button id="stop" hidden>Stop generation</button>
+      <button id="stop" hidden>Stop</button>
+      <button id="retry" class="primary" hidden>Retry question</button>
     </section>
     <button id="peek" hidden></button>
+    <button id="replyMode" role="switch" aria-label="AI replies" aria-checked="true" hidden></button>
     <form>
       <input id="prompt" aria-label="Prompt" placeholder="Ask a question…" value="Why is the sky blue?" maxlength="400" autocomplete="off" required>
       <button aria-label="Send prompt" title="Send prompt (Enter)" type="submit"><svg viewBox="0 0 24 24"><path d="M12 21V3M4 11l8-8 8 8" stroke-width="3"/></svg></button>
@@ -42,18 +56,21 @@
     <div class="row"><h2>Token Station</h2><button id="close" aria-label="Close">×</button></div>
     <p>Send a prompt, then follow its glowing words through the gate. Collect every word, then jump into the floating book in Memory Grove to read it.</p>
     <p>Jump from the glowing circle on the first bridge to climb the neurons. Jump again to advance, or aim toward a connected neuron to choose a branch.</p>
+    <p>Jump off an edge for a burst of thrust. Hold jump to rise, then release to descend and recharge. Fall into the clouds and you’ll ride a white signal through the teal pipes back to the station.</p>
+    <p><b>Defend the signal (G)</b> replays your latest SmolLM2 answer or a recorded example. Follow the OpenAI drone. Land on its pad to intercept it or restore the signal. Tap jump without steering to follow the shortest path.</p>
+    <p>LLMs predict a token from the context, append it, then predict again. The white pulses represent information moving through the network. A single broken neuron stopping the entire answer is a game rule.</p>
     <div class="controls">
       <div>Walk <b>WASD / arrows</b></div><div>Look around <b>Drag</b></div>
-      <div>Jump <b>Space</b></div><div>Talk or inspect <b>E</b></div>
+      <div>Jump / fly <b>Tap / hold Space</b></div><div>Talk or inspect <b>E</b></div>
       <div>Type a prompt <b>Enter</b></div><div>Return to station <b>R</b></div>
     </div>
-    <p id="touchHelp">Use the left stick to move. Drag the world to look around. Tap the jump button to hop.</p>
+    <p id="touchHelp">Use the left stick to move. Drag the world to look around. Tap the arrow to hop or hold it to fly.</p>
     <h3>Discoveries</h3>
     <div id="route"></div>
     <p id="modelInfo"></p>
     <button id="check" hidden>Check OpenAI access</button>
     <p id="report" role="status" hidden></p>
-    <div class="row"><button id="change" hidden>Model settings</button><button id="resume" class="primary">Resume</button></div>
+    <div class="row"><button id="change" hidden>Turn off replies</button><button id="resume" class="primary">Resume</button></div>
   </dialog>
   <div id="loading"><i></i><span>Arriving at Token Station…</span></div>
   <script type="module" src="./main.js"></script>

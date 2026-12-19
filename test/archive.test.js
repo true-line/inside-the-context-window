@@ -7,7 +7,13 @@ import {Motion} from '../src/movement.js';
 
 function setup(t){
   // Stub only the terrace sign's canvas and scenery, keeping the real book groups.
-  const context={clearRect(){},fillText(){}};
+  const sign=[];
+  const context={
+    clearRect(){sign.length=0},
+    fillRect(){},
+    fillText(text){if(text)sign.push(text)},
+    measureText(text){return {width:Array.from(text).length*90}}
+  };
   globalThis.document={createElement:()=>({getContext:()=>context})};
   t.after(()=>{delete globalThis.document});
   const scene=new T.Scene();
@@ -19,8 +25,40 @@ function setup(t){
   const m=new Motion(islands);
   const grove=islands[0];
   Object.assign(m,{x:grove.x,y:grove.y,base:grove.y,z:grove.z});
-  return {library,books,m,shadows};
+  const texture=scene.children.find(child=>child.isMesh).material.map;
+  return {library,books,m,shadows,sign,texture};
 }
+
+test('the signal sign tracks status, skips repeats and restores the latest question',t=>{
+  const {library,sign,texture}=setup(t);
+  const first=sign.slice();
+  library.setSignal('','online');
+  assert.deepEqual(sign,['CROWN TERRACE','●  LIVE','…']);
+  library.setSignal(null);
+  assert.deepEqual(sign,first);
+  library.setSignal('On track','online');
+  const version=texture.version;
+  library.setSignal('On track ','online');
+  assert.equal(texture.version,version);
+  library.setSignal('On track','blocked');
+  library.add({prompt:'New trail'});
+  assert.equal(texture.version,version+1);
+  assert.deepEqual(sign.slice(1),['●  BLOCKED','On track']);
+  library.setSignal('On track','complete');
+  assert.deepEqual(sign.slice(1),['●  DELIVERED','On track']);
+  library.setSignal(null);
+  library.setSignal(null);
+  assert.equal(texture.version,version+3);
+  assert.deepEqual(sign,['✦   CROWN TERRACE   ✦','New trail']);
+});
+
+test('the terrace keeps the newest three lines and wraps oversized words by grapheme',t=>{
+  const {library,sign}=setup(t);
+  library.setSignal('Earlier line\nKeep these words intact','online');
+  assert.deepEqual(sign.slice(2),['Keep these','words','intact']);
+  library.setSignal('一二三四五六七八九👩‍🚀星空\n東京','complete');
+  assert.deepEqual(sign.slice(2),['一二三四五六七八九','👩‍🚀星空','東京']);
+});
 
 test('only airborne contact with the animated book catches its live exchange',t=>{
   const {library,books,m}=setup(t);

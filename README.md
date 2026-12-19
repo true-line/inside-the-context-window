@@ -8,6 +8,16 @@ Take the first left off the railway. Jump from the luminous circle on the Memory
 
 In Memory Grove, use a floating book’s shadow to line up a jump. Catching a book opens the saved exchange. The book stays available through the grove’s reading menu.
 
+Jump off a ledge for an automatic boost. Hold jump to rise, steer with the movement controls and release to descend. The jetpack has 3.6 seconds of thrust and recharges faster on the ground. An empty pack must recover to 20% before it can fire again. If you fall into the clouds, you become a white signal in the teal pipes and ride back to Token Station. Your trail, conversation, books and lit neurons stay with you.
+
+Explore 27 floating islands, including the pink trees, waterfall gardens and miniature castles. Aim for the green tiles, release thrust above them and use your shadow to line up the landing. The flight ceiling is 12 units above each launch point. Rest on intermediate islands to reach higher ones. Open Help to check your discovery count.
+
+## Defend the signal
+
+Select the shield or press **G** to enter Neuron City. An OpenAI drone threatens one pad at a time. Land on the amber pad to intercept it. If the pad turns red, the white pulses and the message at Crown Terrace freeze until you land there. Tap jump without steering to follow the shortest sequence of linked pads. You can also fly freely. Select **See castle** after delivery to read the sign or **Leave** to resume exploring.
+
+The round replays the latest completed SmolLM2 answer. With no model answer yet, a recorded SmolLM2 example about computer bits works offline. The highlighted text advances at visible output-token boundaries, grouping partial characters until they decode. A language model uses earlier tokens when predicting the next one. The twelve pads and interruptions are game mechanics. Pausing the replay leaves model inference, conversation history and books untouched.
+
 ## Play locally
 
 With Node.js 22 or later and Python 3 installed, run
@@ -24,22 +34,26 @@ Open http://127.0.0.1:3000 in a WebGL 2 browser. `npm run build` generates a sta
 |---|---|
 | Move | WASD, arrow keys or touch stick |
 | Look around | Drag |
-| Jump | Space or touch jump button |
+| Jump or follow a neuron link | Tap Space or the jump button |
+| Fly | Hold Space or the jump button, release to descend |
+| Start or leave signal defense | G or the shield button |
 | Talk or inspect | E or the nearby action button |
 | Write a prompt | Enter or select the prompt bar |
 | Return to station | R or the home icon |
 | Route and model settings | H or the question mark |
 
+## Ask the station
+
+Send a question to start a word trail and see the answer as you walk. The reply stays open while you move and jump. Minimize it with **−** and select the status button to reopen it. **Stop** cancels the current answer. **Retry question** tries again without resetting the trail.
+
+AI replies are on by default. Your first AI question starts a download of about 390 MB including ONNX Runtime and [SmolLM2-360M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct). The browser fetches model files from Hugging Face. Prompts and replies stay in the tab. SmolLM2 runs in a WebAssembly worker with the last three exchanges for context and a 128-token response limit. The small model can be inaccurate. The game’s visible word tiles are independent of the model tokenizer.
+
+Try “Why is the sky blue?” for a generated answer. For common game directions and a few glossary questions, the **Station guide** supplies labeled, prewritten answers without loading the model. Try “How do I get to Neuron City?” or “What is the KV cache?”
+
+To play without replies, switch off **AI replies** above the prompt before sending, use **H → Turn off replies** during play, or open `/?localModel=0` to disable the feature. The game keeps the last 15 exchanges in chat. Trails and chat last until the tab reloads. The browser can cache model files between sessions. Loading can fail on devices with limited memory or networks that block Hugging Face.
+
 ## Check OpenAI access on ChatGPT Sites
 
-The default game starts each trail immediately with replies off. Prompts, books and progress stay in the tab. Run `npm run build:site` for the server-backed version, with assets in `dist/client` and the Worker in `dist/server/index.js`. The static build omits the access check.
+Run `npm run build:site` for the server-backed version, with assets in `dist/client` and the Worker in `dist/server/index.js`. The static build omits the access check.
 
 In the hosted game, press **H → Check OpenAI access** or open `/?checkOpenAI=1`. The page checks for the ChatGPT widget’s `window.openai.sendFollowUpMessage` function without invoking it. The server reports whether Sites supplied a visitor identity and whether `OPENAI_API_KEY` is set. It calls the OpenAI model list and sends empty JSON objects to Responses and Chat Completions. It supplies no authorization header, forwards no visitor data and requests no generation. The results show whether these requests were authenticated. Even a successful model list does not establish who would pay for generation.
-
-## Local model
-
-Open `/?localModel=1` to enable the original model choices for this tab. For local development, use [the flagged build](http://127.0.0.1:3000/?localModel=1).
-
-Choose **Explore only** for the 3D world without inference. **Load model** starts an optional first download of about 390 MB including ONNX Runtime and [SmolLM2-360M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct). The browser requests model assets from Hugging Face. User text stays in this tab. Replies stream from a WebAssembly worker with the last three exchanges for context and a 128-token generation limit. The small model can be inaccurate. The visible tiles group words and punctuation for gameplay independently of the model tokenizer.
-
-Trails and chat last until the tab reloads. The game keeps the last 15 exchanges in the chat view. The browser can cache the model files between sessions. Loading can fail on devices with limited memory or networks that block Hugging Face. Explore mode still works.

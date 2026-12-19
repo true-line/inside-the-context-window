@@ -2,6 +2,35 @@ import * as T from 'three';
 import {paint,label} from './art.js';
 import {islands} from './islands.js';
 
+const signals={
+  online:['LIVE','#7fffff'],
+  blocked:['BLOCKED','#ff9186'],
+  complete:['DELIVERED','#8affb4']
+};
+const graphemes=Intl.Segmenter&&new Intl.Segmenter();
+function signalLines(c,text){
+  const lines=[];
+  for(const paragraph of text.split(/\n+/)){
+    let line='';
+    for(const word of paragraph.match(/\S+/gu)??[]){
+      const next=line?line+' '+word:word;
+      if(c.measureText(next).width<=946){line=next;continue;}
+      if(line)lines.push(line);
+      line=word;
+      if(c.measureText(word).width<=946)continue;
+      // Long URLs and scripts without spaces can exceed the whole panel.
+      line='';
+      for(const part of graphemes?graphemes.segment(word):word){
+        const glyph=part.segment??part;
+        if(line&&c.measureText(line+glyph).width>946){lines.push(line);line='';}
+        line+=glyph;
+      }
+    }
+    if(line)lines.push(line);
+  }
+  return lines.slice(-3);
+}
+
 // A finished trail becomes a physical memory. Keep references to the current
 // exchanges so replies arriving after collection fill the same books.
 export function archive(scene,fx){
@@ -41,9 +70,12 @@ export function archive(scene,fx){
   soft(x,7.92,z,4.38,2.15,.37,0xe7a042);
   block(x,7.92,z+.21,4.16,1.94,.13,0x301f3f);
   const display=label(scene,x,7.92,z+.3,4,1.8,paint(1024,460,()=>{}));
-  function write(text){
-    const c=display.material.map.image.getContext('2d');
+  const c=display.material.map.image.getContext('2d');
+  let signal=null,status;
+  function write(){
+    const text=memories[0]?.prompt??'Where will words take you?';
     c.clearRect(0,0,1024,460);
+    c.shadowBlur=0;
     c.fillStyle='#ffd586';c.font='bold 50px sans-serif';c.textAlign='center';
     c.fillText('✦   CROWN TERRACE   ✦',512,107);
     c.font='bold 65px sans-serif';c.fillStyle='#adffff';c.shadowColor='#0edaff';c.shadowBlur=18;
@@ -54,12 +86,32 @@ export function archive(scene,fx){
     c.fillText(lines.slice(at).join(''),512,332,946);
     display.material.map.needsUpdate=true;
   }
-  write('Where will words take you?');
+  write();
   return {
     memories,
+    setSignal(text,state='online'){
+      if(text===null){
+        if(signal!==null){signal=null;write();}
+        return;
+      }
+      text=text.trim();
+      if(signal===text&&status===state)return;
+      signal=text;status=state;
+      const [message,color]=signals[state];
+      c.clearRect(0,0,1024,460);
+      c.font='bold 50px sans-serif';c.shadowBlur=0;c.fillStyle='#ffd586';
+      c.fillText('CROWN TERRACE',280,88,460);
+      c.fillStyle=c.shadowColor=color;c.shadowBlur=18;
+      c.fillText('●  '+message,782,88,380);
+      c.fillRect(44,121,936,4);
+      c.font='bold 62px sans-serif';c.fillStyle='#efffff';c.shadowBlur=9;
+      const lines=signalLines(c,text||'…');
+      lines.forEach((line,i)=>c.fillText(line,512,309+(i-(lines.length-1)/2)*92,946));
+      display.material.map.needsUpdate=true;
+    },
     add(entry){
       memories.unshift(entry);memories.length=Math.min(memories.length,books.length);
-      write(entry.prompt);
+      if(signal===null)write();
     },
     update(t,player){
       if(player&&!player.air)caughtThisJump=false;

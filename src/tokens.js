@@ -57,7 +57,7 @@ export function tokens(scene,fx){
       const angle=Math.atan2(camera.position.x-mesh.position.x,camera.position.z-mesh.position.z);
       mesh.rotation.y=.7*(1-f)+angle*f;
       mesh.scale.setScalar((1-i*.054)*(1-f)+f*.86);
-      if(f===1&&Math.hypot(player.x-goal.x,player.z-goal.z)<1.08){
+      if(f===1&&player&&Math.abs(player.y+.6-goal.y)<1.1&&Math.hypot(player.x-goal.x,player.z-goal.z)<1.08){
         burstAt=t;center=mesh.position.clone();mesh.visible=false;items[i].done=true;
         onTake(++collected,items.length);
       }

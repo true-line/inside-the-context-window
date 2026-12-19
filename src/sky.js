@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { rng } from './art.js'
+import { registerIsland, resetSkylands, skySolid } from './skylands.js'
 
 const tau = Math.PI * 2
 
@@ -206,6 +207,7 @@ function addHalos(scene,halos) {
 }
 
 export function createSky(scene,fx) {
+  resetSkylands()
   const rand = rng(23093)
   const pick = a => a[Math.floor(rand()*a.length)]
   const time = {value:0}
@@ -225,37 +227,51 @@ export function createSky(scene,fx) {
   const pink = ['#ce62ae','#ff91d2','#ffa2ca','#bc5eaf','#eb6fab']
   const foliage = ['#59a59e','#71b4b4','#7fb5a0','#83caad']
   const stone = ['#574984','#59437d','#956aab','#6261ae','#64569c','#4c4290']
-  function tree(x,y,z,s) {
-    block(x,y+s*.56,z,.16*s,s*1.12,.16*s,'#513656')
+  function tree(x,y,z,s,clearance) {
+    // Keep the blossom canopy above the helmet, even on the smallest trees.
+    const lift = Math.max(0,clearance-y-.84*s)
+    const trunk = 1.12*s+lift
+    block(x,y+trunk/2,z,.16*s,trunk,.16*s,'#513656')
+    skySolid(x,z,.16*s,.16*s,y,y+trunk)
     for (let i=0; i<6; i++) {
       const a = i*tau/6
       const bx = x + s*Math.sin(a)*.46, bz = z + s*Math.cos(a)*.46
-      const by = y + s*(.63 + rand()*.35)
-      block(bx,by,bz,.16*s,.64*s,.16*s,'#634166')
-      block((bx+x)/2,by-s*.2,(bz+z)/2,Math.abs(x-bx)+s*.12,.17*s,Math.abs(z-bz)+s*.12,'#634166')
+      const by = y + lift + s*(.63 + rand()*.35)
+      const bottom = Math.max(clearance,by-.32*s)
+      const height = by+.32*s-bottom
+      block(bx,bottom+height/2,bz,.16*s,height,.16*s,'#634166')
+      block((bx+x)/2,Math.max(by-s*.2,bottom+.085*s),(bz+z)/2,Math.abs(x-bx)+s*.12,.17*s,Math.abs(z-bz)+s*.12,'#634166')
       for(let j=0; j<6; j++) {
         const h = s*(rand()*.3+.15)
         block(bx+(rand()-.5)*s*.64,by+s*.27+h*.5,bz+(rand()-.5)*s*.64,s*.44,h,s*.44,pick(pink))
       }
     }
-    block(x,y+s*1.57,z,s*.85,s*.38,s*.78,pink[1])
+    block(x,y+lift+s*1.57,z,s*.85,s*.38,s*.78,pink[1])
   }
-  function island(x,y,z,r,hasTree=false,falls=true) {
-    const step = r*.36
+  function island(name,x,y,z,r,hasTree=false,falls=true) {
+    const land = registerIsland(name,x,y,z,r)
+    const step = land.step
     for(let i=-3;i<=3;i++) for(let j=-3;j<=3;j++) {
       const d = Math.hypot(i,j)*.32
       if(d>1.05) continue
       const a = x+i*step,b = z+j*step
       const length = r*(1.47-1.32*d+rand()*.47)
       block(a,y-length/2,b,step+.01,length,step+.01,pick(stone))
-      block(a,y+.02,b,step,.11*r+rand()*.06*r,step,pick(foliage))
+      const turf = .11*r+rand()*.06*r
+      block(a,y+.02,b,step,turf,step,pick(foliage))
+      const top = y+.02+turf/2
+      land.tiles[(i+3)*7+j+3] = top
+      if(!i && !j) land.y = top
       if(rand()<.16) block(a,y-length-.23*r,b,.14*r,.18*r,.14*r,pick(stone))
       if (j >= 2 && d>.86 && rand()<.5 && i !== -1) {
         const vine = r*(.17+rand()*.33)
         block(a,y-vine*.5,b+step*.55,.084*r,vine,.065*r,pick(foliage))
         block(a,y-vine,b+step*.55,.06*r,.057*r,.06*r,'#74ffff',true)
       }
-      if(rand()<.16 && r<7) block(a,y+.17*r,b,.076*r,.21*r,.076*r,pick([gold,'#ffe395','#aaffff']),true)
+      if(rand()<.16 && r<7) {
+        block(a,y+.17*r,b,.076*r,.21*r,.076*r,pick([gold,'#ffe395','#aaffff']),true)
+        if(y+.275*r-top>.4) skySolid(a,b,.076*r,.076*r,top,y+.275*r)
+      }
     }
     if (falls) {
       const zz = z + r*1.27
@@ -266,35 +282,60 @@ export function createSky(scene,fx) {
       glow(x-r*.28,y-r*.31,zz,r*2.7,'#00bfff',.55)
     }
     if(hasTree) {
-      tree(x+.04*r,y,z,r*.72)
+      const clearance=y+.02+.085*r+1.25
+      tree(x+.04*r,y,z,r*.72,clearance)
       if (z < -25 && x > -20 && x < 32) {
-        tree(x-.62*r,y,z+.25*r,r*.38)
-        tree(x+.68*r,y,z+.1*r,r*.46)
+        tree(x-.62*r,y,z+.25*r,r*.38,clearance)
+        tree(x+.68*r,y,z+.1*r,r*.46,clearance)
       }
     }
+    return land
   }
 
   // A few islands are deliberately high enough to flank the portal at spawn.
   for (const p of [
-    [-12.5,14,-32,2.68,true],[23.2,9.7,-35,3.15,true],[31,23,-45,2.2,true],
-    [2,4,-39,2.05,true],[-4,10,-46,1.26],[27,2,-43,2.1,true],
-    [-25,6.7,-38,4,true],[-21,-3,-24,2.1,true],[-11,-6,-27,2.7],
-    [17,-4,-18,2.3,true],[9,-5,-13,1.3],[1.9,-7,-22,1.24],
-    [23,5,-54,2.6],[36,6,-62,3.4,true],
+    ['Embedding Isle',-12.5,14,-32,2.68,true],
+    ['Query Orchard',23.2,9.7,-35,3.15,true],
+    ['Attention Peak',31,20.6,-45,2.2,true],
+    ['Hidden Grove',2,4,-39,2.05,true],
+    ['Cache Keep',-4,10,-46,1.26],
+    ['Key Meadow',27,2,-43,2.1,true],
+    ['Blossom Basin',-25,6.7,-38,4,true],
+    ['Latent Garden',-21,-3,-24,2.1,true],
+    ['Logit Towers',-11,-6,-27,2.7],
+    ['Tensor Copse',17,-4,-18,2.3,true],
+    ['Vector Fort',9,-5,-13,1.3],
+    ['Context Citadel',4.66,-7,-23.95,1.24],
+    ['Beam Bay',29,5,-54,2.6],
+    ['Decoder Ridge',36,6,-62,3.4,true],
   ]) island(...p)
-  for(let i=0;i<12;i++){
+  const outer = [
+    'Recall Ridge','Value Point','Anchor Bay','Residual Rise','Classifier Crest','Gradient Garden',
+    'Dropout Dell','Softmax Summit','Masking Wood','Backprop Bluff','Sample Bank','Filter Hill'
+  ]
+  for(let i=0;i<outer.length;i++){
     const a = 1.03 + (tau-2.06)*i/11, d = 28+rand()*35
-    island(d*Math.sin(a), -8 + rand()*27, -d*Math.cos(a), 1.8+rand()*2.5, i%3!==1)
+    // Two stepping stones keep the eastern and rear approaches within jet range.
+    const height = -8 + rand()*27
+    const y = i===1 ? 1.65 : i===3 ? 10.5 : height
+    island(outer[i],d*Math.sin(a),y,-d*Math.cos(a),1.8+rand()*2.5,i%3!==1)
   }
 
   // The terminus rises in tiers. Keep the front of the island clear for the rails.
-  island(16,4.35,-59,7.52)
+  const castle = island('Crown Gardens',16,4.35,-59,7.52)
+  function terrace(y,w,d,h,color){
+    block(16,y,-61,w,h,d,color,true)
+    const top = y+h/2
+    castle.terraces.push({x:16,y:top,z:-61,w,d})
+    skySolid(16,-61,w,d,4.35,top)
+  }
   block(16,5.14,-61,12.9,1.72,8,'#7971bc')
-  block(16,6,-61,13.2,.29,8.2,gold,true)
+  terrace(6,13.2,8.2,.29,gold)
   block(16,6.7,-61,10,1.35,7.2,'#a482b6')
-  block(16,7.36,-61,10.4,.26,7.6,gold,true)
+  terrace(7.36,10.4,7.6,.26,gold)
   function spire(x,y,z,s) {
     const size = s*(.132+.089*rand())
+    skySolid(x,z,size*1.22,size*1.22,y,y+s*1.075)
     const color = pick(['#edbb9a','#fbd6bc','#eba7b2','#deb3dd'])
     block(x,y+s*.33,z,size,s*.66,size,color)
     for (let i=0;i<3;i++) {
@@ -332,7 +373,7 @@ export function createSky(scene,fx) {
     block(x,4.25-h*.5,z,.26,h*.73,.72,gold,true)
     block(x,4.15-h*.5,z,.72,h*.73,.26,gold,true)
   }
-  for (const [x,y,z,s] of [[-11,-6,-27,3.9],[9.3,-5,-13,1.4],[1.9,-7,-22,1.8],[-4,10,-46,2.2]]) {
+  for (const [x,y,z,s] of [[-11,-6,-27,3.9],[9.3,-5,-13,1.4],[4.66,-7,-23.95,1.8],[-4,10,-46,2.2]]) {
     spire(x,y,z,s)
     spire(x-s*.35,y,z+.2,s*.61)
     spire(x+s*.3,y,z-.23,s*.7)

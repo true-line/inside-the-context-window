@@ -1,5 +1,5 @@
 export function localModelEnabled(search) {
-  return new URLSearchParams(search).get('localModel') === '1';
+  return new URLSearchParams(search).get('localModel') !== '0';
 }
 
 function describeAccess({ signedIn, keyConfigured, models, responses, chat }) {

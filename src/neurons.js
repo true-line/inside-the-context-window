@@ -5,6 +5,15 @@ import {circuit,exit,links,radius} from './circuit.js';
 import {label,paint,rng} from './art.js';
 
 const tau=2*Math.PI;
+// The cables, ambient pulses and the courier's return share these paths.
+export const pipes=links.map(([i,j])=>{
+  const point=(n,dy)=>new T.Vector3(n.x,n.y+dy,n.z);
+  const start=point(circuit[i],i===0?.15:-.7),end=point(circuit[j],j===exit?.2:-.7);
+  const mid=start.clone().lerp(end,.5);
+  mid.y-=.3;mid.x+=.24;
+  return new T.QuadraticBezierCurve3(start,mid,end);
+});
+
 function terminal(scene,fx){
   const {soft,block}=fx, {x,y,z}=circuit[0];
   const sx=x+1.44,sz=z-1.24;
@@ -22,11 +31,10 @@ export function createNeurons(scene,fx){
   const cylinder=new T.CylinderGeometry(.5,.5,1,20);
   const cell=new T.IcosahedronGeometry(.5,2);
   const gold=0xffa126,cream=0xffea96,cyan=0x54ffff;
-  const cables=[],fibers=[],paths=[];
+  const cables=[],fibers=[];
   const clock={value:0},power={value:0};
   const bodies=new T.InstancedMesh(new T.IcosahedronGeometry(1,4),cellMaterial(clock,power),exit-1);
   scene.add(bodies);
-  const vec=(n,dy)=>new T.Vector3(n.x,n.y+dy,n.z);
   const temp=new T.Object3D();
   function tube(batch,curve,r,segments=12){
     batch.push(new T.TubeGeometry(curve,segments,r,6,false));
@@ -74,13 +82,8 @@ export function createNeurons(scene,fx){
     }
   }
   scene.add(lights);
-  for(const [i,j] of links){
-    const start=vec(circuit[i],i===0?.15:-.7),end=vec(circuit[j],j===exit?.2:-.7);
-    const mid=start.clone().lerp(end,.5);
-    mid.y-=.3;
-    mid.x+=.24;
-    const curve=new T.QuadraticBezierCurve3(start,mid,end);
-    paths.push(curve);
+  for(const curve of pipes){
+    const {v0:start,v1:mid,v2:end}=curve;
     tube(cables,curve,.064);
     for(const side of [-1,1]){
       const offset=mid.clone();offset.y+=side*.31;offset.x+=side*.19;
@@ -92,19 +95,22 @@ export function createNeurons(scene,fx){
     scene.add(mesh);
   }
   batch(fibers,0xffbe4b);batch(cables,0x1ad8ff);
-  const pulses=new T.InstancedMesh(cell,new T.MeshBasicMaterial({color:0xcfffff}),paths.length);
+  const pulses=new T.InstancedMesh(cell,new T.MeshBasicMaterial({color:0xcfffff}),pipes.length);
   pulses.frustumCulled=false;scene.add(pulses);
   const color=new T.Color();
-  return (t,visited,activity)=>{
+  return (t,visited,activity,round)=>{
     clock.value=t;power.value=activity;
     for(const [i,n] of circuit.entries()){
-      const active=visited.has(i);
-      color.setHex(active?0x5affa5:cyan).multiplyScalar(.84+.16*Math.sin(3*t-n.layer));
+      const active=round||visited.has(i);
+      const target=round&&!round.done&&i===round.target;
+      const tint=target?(round.blocked?0xff153b:0xffa224):active?0x5affa5:cyan;
+      color.setHex(tint).multiplyScalar(.84+.16*Math.sin(3*t-n.layer));
       lights.setColorAt(i,color);
     }
     lights.instanceColor.needsUpdate=true;
-    paths.forEach((p,i)=>{
-      const phase=(t*.94+i*.17)%1;
+    pipes.forEach((p,i)=>{
+      // The same clock drives the physical signals and the castle replay.
+      const phase=((round&&!round.done?round.onlineTime:t)*.94+i*.17)%1;
       p.getPoint(phase,temp.position);
       temp.scale.setScalar(.19+.13*activity);
       temp.updateMatrix();pulses.setMatrixAt(i,temp.matrix);
