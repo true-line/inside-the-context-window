@@ -282,6 +282,20 @@ button.callSign:hover small,.callSign.selected small{color:#14233d}
 button:focus-visible,select:focus-visible,#messages:focus-visible,#transcript:focus-visible,.motion input:focus-visible{outline:3px solid var(--cyan);outline-offset:2px;box-shadow:0 0 0 5px #051126}
 #dock form:focus-within{border-color:var(--cyan);box-shadow:0 0 0 3px #102034,0 0 0 5px var(--cyan)}
 #messages button:focus-visible{outline-offset:-3px}
+.release{display:inline-block;vertical-align:middle;border:1px solid #57cac866;border-radius:6px;padding:2px 6px;font:600 13px/1.35 ui-monospace,monospace;color:#97fffa;background:#133849;letter-spacing:0;text-transform:none}
+.policyLinks{display:flex;justify-content:center;gap:0 6px;flex-wrap:wrap}
+.policyLinks button{font-size:14px;min-height:36px;padding:6px 9px;border:none;border-radius:8px;color:#a8f9ff;background:transparent;text-decoration:underline;text-underline-offset:3px}
+.policyLinks button:hover{background:#184360}
+#boarding .policyLinks{border-top:1px solid var(--edge);margin-top:14px;padding-top:8px}
+#helpPanel .preferences{margin-bottom:6px}
+#policies{width:min(560px,94vw);padding:0;color:#f5faff;background:#08152b;overscroll-behavior:contain}
+#policies .row{position:sticky;top:0;background:#0b203b;border-bottom:1px solid var(--edge);padding:12px 20px}
+#closePolicy{width:36px;height:36px;padding:0;border-radius:50%;font-size:22px}
+#policies section{padding:18px 22px 24px;line-height:1.55;user-select:text;overflow-wrap:anywhere}
+#policies h3{font-size:16px;color:#97fffa;margin-top:16px}
+#policies p{margin:4px 0 0}
+#policies a{display:inline-block;color:#ffcf8d;text-underline-offset:3px;margin-top:18px}
+#policies a:focus-visible{outline:3px solid var(--cyan);outline-offset:4px}
 #helpPanel,#boarding{color:#f5faff;overflow-y:auto;overscroll-behavior:contain}
 #helpPanel .row{flex-wrap:wrap}
 #helpPanel h2{font-size:clamp(19px,4vw,25px)}

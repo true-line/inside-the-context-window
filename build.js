@@ -1,5 +1,6 @@
 import {build} from 'esbuild';
-import {copyFileSync, cpSync, mkdirSync} from 'node:fs';
+import {copyFileSync, cpSync, mkdirSync, writeFileSync} from 'node:fs';
+import {notices} from './notices.js';
 const site=process.argv.includes('--site');
 const outdir=site?'dist/client':'dist';
 mkdirSync(outdir,{recursive:true});
@@ -9,6 +10,7 @@ for(const ext of ['mjs','wasm']){
   copyFileSync('node_modules/@huggingface/transformers/dist/'+name,outdir+'/'+name);
 }
 for(const file of ['index.html','style.css'])copyFileSync('src/'+file,outdir+'/'+file);
+writeFileSync(outdir+'/licenses.txt',notices());
 if(site){
   mkdirSync('dist/server',{recursive:true});
   await build({entryPoints:['src/server.js'],outfile:'dist/server/index.js',bundle:true,

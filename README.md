@@ -10,6 +10,14 @@ Walk with **WASD** or the arrow keys. Use **I J K L** to look around and **C** t
 
 **Reduce motion** in Help follows your system preference until you change it. It skips the return ride after a fall and disables jetpack zoom and automatic camera turns in defense.
 
+## Version, privacy and licenses
+
+Open **Help** to see the game version from `package.json`. Both Help and the multiplayer boarding pass include the privacy policy, code of conduct and license summary in English and Spanish. Opening a panel preserves your current game and form entries.
+
+Token Station’s original code and artwork are available under the [MIT License](LICENSE). Third-party software and model files retain their own terms. Both builds generate [the license texts and notices](https://token-station.true-line.ai/licenses.txt) in `licenses.txt` from the project license, installed packages and the files in `licenses/`. The model downloads separately under [Apache 2.0](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct/tree/a10cc1512eabd3dde888204e902eca88bddb4951).
+
+The web runtime package omits the license files. The Microsoft MIT license and supplemental cross-platform notices in `licenses/` come from the [ONNX Runtime 1.22.0 release](https://pypi.org/project/onnxruntime/1.22.0/). The notice file covers multiple builds. The generated list identifies the installed web and common versions. Review the notices when updating dependencies.
+
 ## Explore the network
 
 Take the first left off the railway. Jump from the luminous circle on the Memory Grove bridge to enter Neuron City. Jump again to follow the signal, or aim toward a connected neuron as you jump. The circuit splits in two and rejoins. Return by the other branch to light all 12 neurons. The visual pulses respond to prompt submissions, model activity and landings. They illustrate the network metaphor and do not display internal model activations.

@@ -67,9 +67,14 @@
     </form>
   </div>
   <dialog id="helpPanel" aria-labelledby="helpTitle">
-    <div class="row"><h2 id="helpTitle">Token Station</h2><button id="close" aria-label="Close">×</button></div>
+    <div class="row"><h2 id="helpTitle">Token Station <span class="release" translate="no"></span></h2><button id="close" aria-label="Close">×</button></div>
     <div class="preferences"><label class="language"><span>Language</span><select data-language><option lang="en" value="en">English</option><option lang="es" value="es">Español</option></select></label>
       <label class="motion"><input type="checkbox" id="reduceMotion">Reduce motion</label>
+    </div>
+    <div class="policyLinks">
+      <button type="button" data-policy="privacy" aria-haspopup="dialog" aria-controls="policies">Privacy</button>
+      <button type="button" data-policy="conduct" aria-haspopup="dialog" aria-controls="policies">Code of conduct</button>
+      <button type="button" data-policy="licenses" aria-haspopup="dialog" aria-controls="policies">Licenses</button>
     </div>
     <p>Send a prompt, then follow its glowing words through the gate. Collect every word, then jump into the floating book in Memory Grove to read it.</p>
     <p>Jump from the glowing circle on the first bridge to climb the neurons. Jump again to advance, or aim toward a connected neuron to choose a branch.</p>
@@ -147,6 +152,51 @@
       </div>
     </form>
     <div id="roster" data-heading="Players here" role="group" aria-label="Players here"></div>
+    <div class="policyLinks">
+      <button type="button" data-policy="privacy" aria-haspopup="dialog" aria-controls="policies">Privacy</button>
+      <button type="button" data-policy="conduct" aria-haspopup="dialog" aria-controls="policies">Code of conduct</button>
+      <button type="button" data-policy="licenses" aria-haspopup="dialog" aria-controls="policies">Licenses</button>
+    </div>
+  </dialog>
+  <dialog id="policies" aria-labelledby="privacyTitle">
+    <div class="row">
+      <div class="passLine"><i></i> Token Station <span class="release" translate="no"></span></div>
+      <button id="closePolicy" aria-label="Close" autofocus>×</button>
+    </div>
+    <section id="privacy" hidden>
+      <h2 id="privacyTitle">Privacy policy</h2>
+      <h3>On your device</h3>
+      <p>The game keeps prompts, answers, collected books and unsent chat drafts in this tab. Reloading clears them. Your browser can save your language, motion setting, guest ID and downloaded model. Clearing site data removes those local copies.</p>
+      <h3>AI and hosting</h3>
+      <p>SmolLM2 runs on your device. Hugging Face serves the model files. Like the hosting providers, ChatGPT Sites and Cloudflare, it can receive your IP address and browser information. The game sends no prompts or chat drafts with downloads or the optional OpenAI access check.</p>
+      <h3>Your team</h3>
+      <p>Opening the boarding pass sends a random guest ID to check your team, even if you then play solo. The server uses a hash of your Site account ID when available, otherwise a hash of your guest ID. It keeps that hash, your team and the time you chose it to enforce Sunday switches. This record has no automatic expiry. Clearing browser data does not delete it.</p>
+      <h3>In the shared station</h3>
+      <p>When you join, others see your nickname, role, team and movement. Cloudflare D1 stores these details, a session ID, a hashed session key and your last activity time. Leaving removes your session and its messages. After 45 seconds of inactivity, the session expires and the next join or profile update clears it.</p>
+      <h3>Player messages</h3>
+      <p>Only the robot rewrite you confirm goes to the server. It checks the text and stores it with the sender, recipient and time in D1. Only the selected player can receive it for up to 18 seconds. Later room activity clears expired messages. Messages are not end-to-end encrypted. A recipient can save a copy.</p>
+    </section>
+    <section id="conduct" hidden>
+      <h2 id="conductTitle">Code of conduct</h2>
+      <h3>Respect other players</h3>
+      <p>Use a friendly nickname. Keep chat suitable for all ages. No harassment, threats, slurs, sexual content or impersonation. If someone asks you to stop, give them space.</p>
+      <h3>Protect personal information</h3>
+      <p>Keep real names, contact details, locations, passwords and private links out of names and messages. Never ask another player for these details.</p>
+      <h3>Play fair</h3>
+      <p>Do not spam, bypass filters or team limits, or disrupt other players. Check every robot rewrite before sending. Filters work best in English and can miss harmful text.</p>
+      <h3>If chat becomes uncomfortable</h3>
+      <p>Select the player and choose Mute to hide their messages for this session. Open the crew list and choose Leave crew to continue exploring solo.</p>
+    </section>
+    <section id="licenses" hidden>
+      <h2 id="licensesTitle">Licenses</h2>
+      <h3>The world</h3>
+      <p>Token Station’s original code and artwork use the MIT License. You can copy, modify and share them. Keep the copyright and permission notice with copies or substantial portions.</p>
+      <h3>Libraries and tools</h3>
+      <p>Three.js, Obscenity, Jinja, ONNX Runtime and esbuild use the MIT License. Transformers.js and parts of ONNX Runtime use Apache License 2.0.</p>
+      <h3>Local model</h3>
+      <p>SmolLM2-360M-Instruct from Hugging Face downloads separately under Apache License 2.0.</p>
+      <a href="./licenses.txt" target="_blank" rel="noopener" type="text/plain">Full license texts and notices (opens in a new tab)</a>
+    </section>
   </dialog>
   <div id="loading"><i></i><span>Arriving at Token Station…</span></div>
   <script type="module" src="./main.js"></script>

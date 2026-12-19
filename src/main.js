@@ -1,3 +1,4 @@
+import {version} from '../package.json';
 import {t} from './i18n.js';
 import {setupPreferences} from './preferences.js';
 import {createWeb} from './web.js';
@@ -26,7 +27,7 @@ import {checkAccess,localModelEnabled} from './access.js';
 import {stationGuide} from './guide.js';
 
 const $=id=>document.getElementById(id);
-const canvas=$('world'),prompt=$('prompt'),form=prompt.form,help=document.querySelector('dialog');
+const canvas=$('world'),prompt=$('prompt'),form=prompt.form,help=$('helpPanel');
 const reduceMotion=setupPreferences();
 const sample='Why is the sky blue?';
 let sampleUntouched=prompt.value===sample;
@@ -244,6 +245,18 @@ function showHelp(){
 }
 $('help').onclick=showHelp;
 $('resume').onclick=$('close').onclick=()=>help.close();
+const policies=$('policies');
+for(const label of document.querySelectorAll('.release'))label.textContent='v'+version;
+for(const button of document.querySelectorAll('[data-policy]')){
+  button.onclick=()=>{
+    const id=button.dataset.policy;
+    for(const section of policies.querySelectorAll('section'))section.hidden=section.id!==id;
+    policies.setAttribute('aria-labelledby',id+'Title');
+    policies.showModal();
+    policies.scrollTop=0;
+  };
+}
+$('closePolicy').onclick=()=>policies.close();
 $('change').hidden=!localModel;
 if(localModel)$('change').onclick=()=>{help.close();switchMode()};
 if(import.meta.sites){
