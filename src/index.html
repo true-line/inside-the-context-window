@@ -25,14 +25,13 @@
   <div id="dock">
     <button id="talk" hidden></button>
     <section id="panel" hidden>
-      <div class="row"><strong id="speaker"></strong><button aria-label="Minimize" id="minimize">−</button></div>
+      <div class="row"><strong id="speaker" role="status"></strong><button aria-label="Minimize" id="minimize">−</button></div>
       <div id="messages" role="log"></div>
-      <div class="row" id="choices" hidden>
-        <button id="explore">Explore only</button><button id="download" class="primary">Load model</button>
-      </div>
-      <button id="stop" hidden>Stop generation</button>
+      <button id="stop" hidden>Stop</button>
+      <button id="retry" class="primary" hidden>Retry question</button>
     </section>
     <button id="peek" hidden></button>
+    <button id="replyMode" role="switch" aria-label="AI replies" aria-checked="true" hidden></button>
     <form>
       <input id="prompt" aria-label="Prompt" placeholder="Ask a question…" value="Why is the sky blue?" maxlength="400" autocomplete="off" required>
       <button aria-label="Send prompt" title="Send prompt (Enter)" type="submit"><svg viewBox="0 0 24 24"><path d="M12 21V3M4 11l8-8 8 8" stroke-width="3"/></svg></button>
@@ -53,7 +52,7 @@
     <p id="modelInfo"></p>
     <button id="check" hidden>Check OpenAI access</button>
     <p id="report" role="status" hidden></p>
-    <div class="row"><button id="change" hidden>Model settings</button><button id="resume" class="primary">Resume</button></div>
+    <div class="row"><button id="change" hidden>Turn off replies</button><button id="resume" class="primary">Resume</button></div>
   </dialog>
   <div id="loading"><i></i><span>Arriving at Token Station…</span></div>
   <script type="module" src="./main.js"></script>

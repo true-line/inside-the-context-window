@@ -16,6 +16,7 @@ import {princess as npc,track} from './route.js';
 import {Motion} from './movement.js';
 import {ask,cancel} from './model.js';
 import {checkAccess,localModelEnabled} from './access.js';
+import {stationGuide} from './guide.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('world'),prompt=$('prompt'),form=prompt.form,help=document.querySelector('dialog');
@@ -62,7 +63,7 @@ words.spawn(prompt.value);
 let time=0, yaw=0, pitch=0, moved=false, sound=true, audio,controls=new Set(),ahead=0,side=0;
 let entry;
 const localModel=localModelEnabled(window.location.search);
-let pending='',mode=localModel?'':'explore',status='',busy=false,turns=[],live='',job=0,view='',interaction='',talkUntil=0;
+let replies=localModel,status='',busy=false,turns=[],live='',job=0,view='',interaction='',talkUntil=0;
 let activePrompt='',collected=0,toastTimer=0,visitedCastle=false;
 function note(n=0,delay=0,duration=.42){
   if(!sound||!window.AudioContext)return;
@@ -83,51 +84,72 @@ function toast(message,ms=3400){
 function hidePanel(){
   view='';$('panel').hidden=true;$('peek').hidden=!status;
   $('peek').textContent=status;
+  $('replyMode').hidden=!localModel||!!status;
 }
 function panel(title,body,kind){
-  view=kind;$('panel').hidden=false;$('peek').hidden=true;$('choices').hidden=kind!=='mode';
+  view=kind;$('panel').hidden=false;$('panel').dataset.view=kind;
+  $('peek').hidden=kind==='chat'||!status;$('replyMode').hidden=true;
   $('stop').hidden=kind!=='chat'||!busy;$('speaker').textContent=title;$('messages').textContent=body;
+  $('retry').hidden=kind!=='chat'||busy||!!entry?.reply;
 }
 function chat(){
   panel(status,'','chat');
   const log=$('messages');
-  for(const msg of turns.concat(live?[{role:'assistant',content:live}]:[])){
+  function add(kind,text,source){
     const row=document.createElement('div');
-    row.textContent=msg.content;row.className=msg.role==='user'?'question':'answer';log.appendChild(row);
+    row.textContent=text;row.className=kind;
+    if(source)row.dataset.source=source;
+    log.appendChild(row);
+  }
+  for(const turn of turns){
+    add('question',turn.prompt);
+    add('answer',turn.reply,turn.source);
+  }
+  if(!entry.reply){
+    add('question',entry.prompt);
+    add('answer',live);
   }
   log.scrollTop=log.scrollHeight;
 }
 function progress(msg){
   status=msg;$('peek').textContent=status;
-  if(view==='chat')chat();else if(!view)$('peek').hidden=false;
+  if(view==='chat')$('speaker').textContent=msg;
+  else $('peek').hidden=false;
 }
-function settings(){
-  panel('Talk to the station','SmolLM2 runs on this device. The first download from Hugging Face is about 390 MB. Prompts stay in this tab. You can also explore and collect words without AI replies.','mode');
+function stream(text){
+  live=text;
+  if(view==='chat'){
+    const log=$('messages');
+    log.lastElementChild.textContent=text;
+    log.scrollTop=log.scrollHeight;
+  }
 }
 function halt(){
   if(!busy)return;
-  job++;busy=false;cancel();turns.pop();live='';progress('Generation stopped');
+  job++;busy=false;cancel();live='';progress('Reply stopped');
+  if(view==='chat')chat();
 }
-async function request(text){
-  halt();
+async function request(){
+  if(busy)return;
   const id=++job;
   busy=true;
-  const prior=turns.slice(-6);
-  turns.push({role:'user',content:text});
-  live='';progress('Starting SmolLM2…');
+  const prior=turns.slice(-3).flatMap(turn=>[
+    {role:'user',content:turn.prompt},{role:'assistant',content:turn.reply}
+  ]);
+  const guide=stationGuide(entry.prompt,$('location').textContent);
+  live='';status=guide?'Station guide':'Starting SmolLM2…';chat();
   try{
-    const answer=await ask(text,prior,progress,str=>{live=str;if(view==='chat')chat()});
+    const answer=guide??await ask(entry.prompt,prior,progress,stream);
     if(id!==job)return;
-    entry.reply=answer;
-    busy=false;live='';turns.push({role:'assistant',content:answer});
-    if(turns.length>30)turns.splice(0,2);
-    progress('SmolLM2 · Reply ready'); note(7);note(12,.15);
-    if(!view&&!controls.size&&!ahead&&!side&&!m.air)chat();
+    entry.reply=answer;entry.source=guide?'Station guide':'SmolLM2';
+    busy=false;live='';turns.push(entry);
+    if(turns.length>15)turns.shift();
+    progress(entry.source+' · Reply ready');note(7);note(12,.15);
   }catch(err){
     if(id!==job)return;
-    busy=false;live='';turns.pop();progress('Model unavailable');
-    panel('Model unavailable',err.message+' You can still explore. Send another prompt to try again.','info');
+    busy=false;live=err.message+' You can keep exploring.';progress('Model unavailable');
   }
+  if(view==='chat')chat();
 }
 function score(){
   if(m.node>=0){
@@ -141,31 +163,34 @@ function score(){
 function start(text){
   pulseUntil=time+3;
   entry={prompt:text};
-  activePrompt=text;pending='';prompt.value='';prompt.placeholder=localModel?'Ask a follow-up…':'Start another word trail…';
+  activePrompt=text;prompt.value='';prompt.placeholder=replies?'Ask a follow-up…':'Start another word trail…';
   words.spawn(text);words.launch(time);collected=0;score();melody();
   toast(m.z<-4.5?'A new trail is on the rails. Return home to follow it.':'Follow the glowing words through the gate');
 }
 form.onsubmit=e=>{
   e.preventDefault();
   const text=prompt.value.trim();if(!text){prompt.focus();return}
-  if(view==='mode'){toast('Choose a mode before sending the next prompt.');prompt.blur();return}
-  if(busy){prompt.blur();toast('A reply is in progress. Open the chat to stop it.');return}
+  if(busy){prompt.blur();chat();toast('Wait for the answer or press Stop to ask another question.');return}
   prompt.blur();hidePanel();start(text);
-  if(!mode){pending=text;settings()}
-  else if(mode==='ai')request(text);
+  if(replies)request();
 };
-$('explore').onclick=()=>{
-  halt();mode='explore';cancel();pending='';status='';hidePanel();
-  toast('Explore mode · Turn on replies in the help menu');
-};
-if(localModel)$('download').onclick=()=>{
-  mode='ai';hidePanel();
-  if(pending){request(pending);pending=''}
-  else toast('Send a prompt to start the model');
-};
+function showMode(){
+  $('replyMode').setAttribute('aria-checked',replies);
+  $('replyMode').textContent=replies?'AI replies on · 390 MB on first use':'Explore only · Turn on AI replies';
+  $('change').textContent=replies?'Turn off replies':'Turn on replies';
+  if(activePrompt)prompt.placeholder=replies?'Ask a follow-up…':'Start another word trail…';
+}
+function switchMode(){
+  replies=!replies;
+  if(!replies){halt();cancel();status=''}
+  showMode();hidePanel();
+}
+showMode();hidePanel();
+if(localModel)$('replyMode').onclick=switchMode;
 $('stop').onclick=halt;
+$('retry').onclick=request;
 $('peek').onclick=chat;
-$('minimize').onclick=()=>{if(view==='mode'&&!mode)mode='explore';hidePanel()};
+$('minimize').onclick=hidePanel;
 prompt.onfocus=()=>{clearControls();if(!activePrompt)prompt.select()};
 prompt.oninput=()=>{if(!activePrompt)words.spawn(prompt.value.trim())};
 $('sound').onclick=()=>{
@@ -180,14 +205,13 @@ function showHelp(){
     row.textContent=(a.collected?'✓  ':'◇  ')+a.name+' · '+['first left','second right','jump from the first bridge','end of the line'][i];
     $('route').appendChild(row);
   });
-  $('modelInfo').textContent=!localModel?'Explore mode · Your prompts become trails and books. AI replies are off.':
-    mode==='ai'?'SmolLM2 · Local replies can be inaccurate. The last three exchanges provide context.':'Explore at your own pace. Turn on local AI for answers as you walk.';
+  $('modelInfo').textContent=replies?'SmolLM2 answers on this device. The first AI question downloads about 390 MB from Hugging Face. Replies can be inaccurate. The Station guide gives directions and explains game terms.':'Explore mode · Your prompts become trails and books. AI replies are off.';
   help.showModal();
 }
 $('help').onclick=showHelp;
 $('resume').onclick=$('close').onclick=()=>help.close();
 $('change').hidden=!localModel;
-if(localModel)$('change').onclick=()=>{help.close();settings()};
+if(localModel)$('change').onclick=()=>{help.close();switchMode()};
 if(import.meta.sites){
   const check=$('check'),report=$('report');
   check.hidden=false;
@@ -206,13 +230,14 @@ if(import.meta.sites){
 }
 function home(){
   m.reset();score();yaw=pitch=0;moved=false;player.rotation.y=m.face;
-  if(view!=='mode')hidePanel();
+  if(view!=='chat')hidePanel();
   follow=0;
   note();note(7,.1);
 }
 $('home').onclick=home;
 function readBook(saved){
-  panel('Memory Grove',saved.prompt+(saved.reply?'\n\n'+saved.reply:''),'info');
+  if(saved===entry&&busy){chat();return}
+  panel('Memory Grove',saved.prompt+(saved.reply?'\n\n'+saved.source+'\n'+saved.reply:''),'info');
 }
 function use(){
   if(interaction==='claude'){
@@ -243,7 +268,6 @@ function jump(){
   if(m.jump(dx,dz)){
     if(m.flight){
       moved=true;
-      if(view==='chat')hidePanel();
     }
     note(-9,0,.23);
   }
@@ -260,7 +284,7 @@ window.addEventListener('keydown',e=>{
   if(e.repeat)return;
   if(e.code==='Enter'){prompt.focus();e.preventDefault()}
   if(e.code==='Space'){jump();e.preventDefault()}
-  if(e.code==='KeyE'&&view!=='mode')use();
+  if(e.code==='KeyE')use();
   if(e.code==='KeyH')showHelp();
   if(e.code==='KeyR')home();
   if(e.code.startsWith('Arrow')||/^Key[WASD]$/.test(e.code)){document.activeElement.blur();controls.add(e.code)}
@@ -305,7 +329,7 @@ function updateLocation(){
     interaction=next;
     $('talk').textContent=(matchMedia('(pointer:coarse)').matches?'':'E  ·  ')+({claude:'Talk to Claude',keys:'Write a prompt',books:'Read your books',idea:'Try a local question'})[next];
   }
-  $('talk').hidden=!interaction||!!view;
+  $('talk').hidden=!interaction||(!!view&&view!=='chat');
   $('home').hidden=!moved&&!yaw&&!pitch;
 }
 const pressed=(a,b)=>Number(controls.has(a)||controls.has(b));
@@ -344,7 +368,7 @@ function move(dt){
   }
   if(m.speed>.04){
     moved=true;
-    if(view==='chat'||view==='books'||(view==='info'&&!interaction))hidePanel();
+    if(view==='books'||(view==='info'&&!interaction))hidePanel();
   }
   player.position.set(m.x,m.y,m.z);
   document.body.classList.toggle('travelling',moved);
@@ -378,7 +402,7 @@ function frame(now){
   const dt=min(.09,(now-previous)*.001);
   previous=now;
   if(!help.open){time+=dt;move(dt);orbit(dt)}
-  const pickup=library.update(time,help.open||view==='mode'?undefined:m);
+  const pickup=library.update(time,help.open?undefined:m);
   if(pickup){
     melody();readBook(pickup);toast('Book caught · Read it again in Memory Grove');
   }

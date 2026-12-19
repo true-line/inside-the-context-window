@@ -21,7 +21,7 @@ async function load() {
 self.onmessage = async ({ data: { prompt, history } }) => {
   try {
     generate ??= await load();
-    self.postMessage({ status: 'Generating…' });
+    self.postMessage({ status: 'SmolLM2 · Writing an answer…' });
     let text = '';
     const streamer = new TextStreamer(generate.tokenizer, {
       skip_prompt: true,

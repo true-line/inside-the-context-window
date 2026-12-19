@@ -6,11 +6,11 @@ import worker from '../src/server.js';
 const url = 'https://station.example/api/access';
 const missing = {status: 401, result: 'missing credential'};
 
-test('local inference requires the explicit flag', () => {
-  for (const query of ['', '?localModel=0', '?checkOpenAI=1', '?localModel=true']) {
-    assert.equal(localModelEnabled(query), false);
+test('normal and diagnostics links offer replies unless explicitly disabled', () => {
+  for (const query of ['', '?localModel=1', '?checkOpenAI=1']) {
+    assert.equal(localModelEnabled(query), true);
   }
-  assert.equal(localModelEnabled('?foo=1&localModel=1'), true);
+  assert.equal(localModelEnabled('?foo=1&localModel=0'), false);
 });
 
 test('visitor and service calls share the same fixed, credential-free probes', async t => {
