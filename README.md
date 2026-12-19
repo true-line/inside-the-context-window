@@ -10,6 +10,8 @@ Walk with **WASD** or the arrow keys. Use **I J K L** to look around and **C** t
 
 **Reduce motion** in Help follows your system preference until you change it. It skips the return ride after a fall and disables jetpack zoom and automatic camera turns in defense.
 
+The first interaction starts a soft original score. Open Help and uncheck **Background music** to keep just the effects. The speaker button mutes everything. Audio pauses when you switch tabs.
+
 ## Version, privacy and licenses
 
 Open **Help** to see the game version from `package.json`. Both Help and the multiplayer boarding pass include the privacy policy, code of conduct and license summary in English and Spanish. Opening a panel preserves your current game and form entries.
@@ -48,6 +50,14 @@ The server checks nicknames, message content and sending rate. The filters are E
 
 The hosted build needs a D1 binding named `DB` and the ordered SQL migrations from `drizzle/`. Set `"d1": "DB"` in the hosting manifest and run `npm run build:site`. To test, open the Site in two tabs with different nicknames. The local static build is solo.
 
+### Force fields
+
+After joining, press **F** or tap **Field** to surround your courier with your team colors. Run into another player on the ground to push them in the direction you’re moving. Two fields cancel the push. Jump to dodge. A slide respects obstacles and platform edges.
+
+The field runs for six seconds on a full cell. A hit or a clash costs another 20%. Switch it off to recharge. Charging starts after half a second and takes nine seconds from empty. You can switch it back on at 34%. Flight has its own battery.
+
+The room shares the field state with movement. Each tab checks contact between successive position updates and handles its own slide. Lag can affect hit timing. One contact cannot keep pushing, and a one-second cooldown limits repeated hits.
+
 ## Play locally
 
 With Node.js 22 or later and Python 3 installed, run
@@ -63,7 +73,8 @@ Open http://127.0.0.1:3000 in a WebGL 2 browser. `npm run build` generates a sta
 | Action | Controls |
 |---|---|
 | Move | WASD, arrow keys or touch stick |
-| Look around | Drag |
+| Look around | Drag or I J K L |
+| Toggle your team field | F or Field |
 | Jump or follow a neuron link | Tap Space or the jump button |
 | Fly | Hold Space or the jump button, release to descend |
 | Start or leave signal defense | G or the shield button |

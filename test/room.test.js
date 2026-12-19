@@ -65,6 +65,24 @@ test('three tabs see movements, only the selected recipient receives speech, and
   assert.deepEqual((await sync(b)).messages,[]);
 });
 
+test('the room relays only the sender’s field bit alongside movement and accepts older tabs',async t=>{
+  let now=2e9;
+  t.mock.method(Date,'now',()=>now);
+  const {request,join}=setup(t);
+  const a=await join('Nova'),b=await join('Star');
+  const run=(who,extra,status)=>request({op:'sync',...auth(who),pose:[...pose,...extra]},status);
+  for(const bad of [[true],[-1],[.5],[2],[1,0],['1']])await run(a,bad,400);
+  const older=(await run(a,[1])).peers[0];
+  assert.deepEqual(older.pose,pose);
+  now+=200;
+  const other=(await run(b,[0])).peers[0];
+  assert.equal(other.age,200);
+  assert.equal(other.team,'grok');
+  assert.deepEqual(other.pose,[...pose,1]);
+  await run(a,[0]);
+  assert.equal((await run(b,[])).peers[0].pose[8],0);
+});
+
 test('sessions expire, names become available and stale messages cannot be replayed',async t=>{
   let now=2e9;
   t.mock.method(Date,'now',()=>now);
