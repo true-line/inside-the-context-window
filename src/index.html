@@ -18,10 +18,16 @@
       <button id="help" aria-label="Controls and route" title="Controls and route (H)">?</button>
     </nav>
   </header>
-  <div id="score" hidden></div>
+  <div id="readouts">
+    <div id="score" hidden></div>
+    <div id="power" hidden>
+      <svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg>
+      Jetpack <span></span><strong></strong>
+    </div>
+  </div>
   <div id="notice" hidden role="status"></div>
   <div id="joystick"><div></div></div>
-  <button id="jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="m6 12 6-7 6 7M12 5v13M5 21h14"/></svg></button>
+  <button id="jump" aria-label="Jump or hold to fly"><svg viewBox="0 0 24 24"><path d="m6 12 6-7 6 7M12 5v13M5 21h14"/></svg></button>
   <div id="dock">
     <button id="talk" hidden></button>
     <section id="panel" hidden>
@@ -41,12 +47,13 @@
     <div class="row"><h2>Token Station</h2><button id="close" aria-label="Close">×</button></div>
     <p>Send a prompt, then follow its glowing words through the gate. Collect every word, then jump into the floating book in Memory Grove to read it.</p>
     <p>Jump from the glowing circle on the first bridge to climb the neurons. Jump again to advance, or aim toward a connected neuron to choose a branch.</p>
+    <p>Jump off an edge for a burst of thrust. Hold jump to rise, then release to descend and recharge. Fall into the clouds and you’ll ride a white signal through the teal pipes back to the station.</p>
     <div class="controls">
       <div>Walk <b>WASD / arrows</b></div><div>Look around <b>Drag</b></div>
-      <div>Jump <b>Space</b></div><div>Talk or inspect <b>E</b></div>
+      <div>Jump / fly <b>Tap / hold Space</b></div><div>Talk or inspect <b>E</b></div>
       <div>Type a prompt <b>Enter</b></div><div>Return to station <b>R</b></div>
     </div>
-    <p id="touchHelp">Use the left stick to move. Drag the world to look around. Tap the jump button to hop.</p>
+    <p id="touchHelp">Use the left stick to move. Drag the world to look around. Tap the arrow to hop or hold it to fly.</p>
     <h3>Discoveries</h3>
     <div id="route"></div>
     <p id="modelInfo"></p>

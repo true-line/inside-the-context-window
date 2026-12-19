@@ -1,5 +1,6 @@
 import {createWeb} from './web.js';
 import {createNeurons} from './neurons.js';
+import {signalRide} from './return.js';
 import {circuit,exit,padAt} from './circuit.js';
 import {archive} from './archive.js';
 import {paving,lightPass} from "./lighting.js";
@@ -57,6 +58,7 @@ const {player,princess,animate}=createCharacters();
 scene.add(player,princess);princess.position.set(npc.x,0,npc.z);princess.rotation.y=-.56;
 const shadow=fx.shadow(0,0,1.42,.95,.9);
 const m=new Motion(islands), words=tokens(scene,fx);
+const ride=signalRide(scene,fx,player,camera);
 player.rotation.y=m.face;
 words.spawn(prompt.value);
 
@@ -228,10 +230,13 @@ if(import.meta.sites){
     check.click();
   }
 }
-function home(){
-  m.reset();score();yaw=pitch=0;moved=false;player.rotation.y=m.face;
+function resetPosition(){
+  clearControls();m.reset();score();yaw=pitch=follow=boostView=0;moved=false;
   if(view!=='chat')hidePanel();
-  follow=0;
+}
+function home(){
+  ride.stop();document.body.classList.remove('returning');
+  resetPosition();player.rotation.y=m.face;
   note();note(7,.1);
 }
 $('home').onclick=home;
@@ -263,7 +268,7 @@ function use(){
 }
 $('talk').onclick=use;
 function jump(){
-  if(help.open)return;
+  if(help.open||ride.active)return;
   const {dx,dz}=direction();
   if(m.jump(dx,dz)){
     if(m.flight){
@@ -272,8 +277,12 @@ function jump(){
     note(-9,0,.23);
   }
 }
+let jumpPointer;
+function releaseStick(){
+  side=ahead=0;$('joystick').firstElementChild.style.transform='';
+}
 function clearControls(){
-  controls.clear();side=ahead=0;$('joystick').firstElementChild.style.transform='';
+  controls.clear();jumpPointer=undefined;releaseStick();
 }
 window.addEventListener('blur',clearControls);
 window.addEventListener('keydown',e=>{
@@ -281,9 +290,9 @@ window.addEventListener('keydown',e=>{
   if(e.target===prompt){if(e.key==='Escape')prompt.blur();return}
   if(e.key==='Escape'){if(view)$('minimize').click();else yaw=pitch=0;return}
   if(['Enter','Space'].includes(e.code)&&e.target.tagName==='BUTTON')return;
-  if(e.repeat)return;
+  if(e.repeat||ride.active&&!['KeyR','KeyH'].includes(e.code))return;
   if(e.code==='Enter'){prompt.focus();e.preventDefault()}
-  if(e.code==='Space'){jump();e.preventDefault()}
+  if(e.code==='Space'){controls.add(e.code);jump();e.preventDefault()}
   if(e.code==='KeyE')use();
   if(e.code==='KeyH')showHelp();
   if(e.code==='KeyR')home();
@@ -299,32 +308,43 @@ function stick(e){
 }
 joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);stick(e)};
 joy.onpointermove=e=>{if(joy.hasPointerCapture(e.pointerId))stick(e)};
-joy.onlostpointercapture=clearControls;$('jump').onclick=jump;
+joy.onlostpointercapture=releaseStick;
+const jumpButton=$('jump');
+jumpButton.onpointerdown=e=>{
+  if(e.button!==0||jumpPointer!==undefined)return;
+  e.preventDefault();prompt.blur();jumpPointer=e.pointerId;
+  jumpButton.setPointerCapture(jumpPointer);jump();
+};
+jumpButton.onpointerup=jumpButton.onpointercancel=jumpButton.onlostpointercapture=e=>{
+  if(e.pointerId===jumpPointer)jumpPointer=undefined;
+};
+jumpButton.onclick=e=>{if(!e.detail)jump()};
 let drag;
 canvas.onpointerdown=e=>{
+  if(ride.active)return;
   prompt.blur();drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);
 };
 canvas.onpointermove=e=>{
-  if(!canvas.hasPointerCapture(e.pointerId))return;
+  if(ride.active||!canvas.hasPointerCapture(e.pointerId))return;
   yaw-=(e.clientX-drag[0])*.005;
   pitch=clamp(pitch+(e.clientY-drag[1])*.004,-.78,.16);
   drag=[e.clientX,e.clientY];
 };
 function updateLocation(){
-  const island=islands.find(a=>hypot(m.x-a.x,m.z-a.z)<4.6);
-  const castle=m.z<-51.8;
+  const island=islands.find(a=>hypot(m.x-a.x,m.z-a.z)<4.6&&abs(m.y-a.y)<1.5);
+  const castle=m.z<-51.8&&m.z> -56.05&&abs(m.x-16)<3.3&&abs(m.y-6)<1.5;
   const pad=!m.air&&padAt(m.x,m.z)!==undefined;
   if(pad&&!nearPad)toast('Neuron City · '+(matchMedia('(pointer:coarse)').matches?'Tap jump':'Press Space')+' to ride a signal',2400);
   nearPad=pad;
-  const place=m.node>=0||m.flight?'Neuron City':island?.name??(castle?'Crown Terrace':m.z<-4.5?'Token Express':'Token Station');
+  const place=m.jet?'In flight':m.node>=0||m.flight?'Neuron City':island?.name??(castle?'Crown Terrace':m.z<-4.5?'Token Express':'Token Station');
   if($('location').textContent!==place)$('location').textContent=place;
-  if(island&&!island.collected&&hypot(m.x-island.x,m.z-island.z)<1.4){
+  if(!m.air&&island&&!island.collected&&hypot(m.x-island.x,m.z-island.z)<1.4){
     island.collected=true;melody();toast(island===islands[0]?'Memory Grove · Found the book of context':'Lens Lookout · Found the attention lens');
   }
-  if(castle&&!visitedCastle){
+  if(!m.air&&castle&&!visitedCastle){
     visitedCastle=true;melody();toast('Crown Terrace · You reached the end of the line');
   }
-  const next=hypot(m.x-npc.x,m.z-npc.z)<2.62?'claude':hypot(m.x+3.57,m.z-.36)<2.24?'keys':island===islands[0]&&library.memories.length?'books':island||castle?'idea':'';
+  const next=m.air?'':hypot(m.x-npc.x,m.z-npc.z)<2.62?'claude':hypot(m.x+3.57,m.z-.36)<2.24?'keys':island===islands[0]&&library.memories.length?'books':island||castle?'idea':'';
   if(next!==interaction){
     interaction=next;
     $('talk').textContent=(matchMedia('(pointer:coarse)').matches?'':'E  ·  ')+({claude:'Talk to Claude',keys:'Write a prompt',books:'Read your books',idea:'Try a local question'})[next];
@@ -342,16 +362,25 @@ function direction(){
 }
 function move(dt){
   let {across,forward,dx,dz}=direction();
-  if(m.node<0&&!m.flight&&abs(across)<.04&&abs(forward)>.1&&abs(yaw)<.02&&m.z> -56.1&&m.z<=(forward>0?1.5:-4.1)){
+  if(m.node<0&&!m.air&&abs(across)<.04&&abs(forward)>.1&&abs(yaw)<.02&&m.z> -56.1&&m.z<=(forward>0?1.5:-4.1)){
     const target=track(-m.z+Math.sign(forward)*1.9);
     if(abs(m.x-target.x)<(m.z>-4?3.1:2.7)){
       dx=clamp((target.x-m.x)*.58,-.72,.72)*abs(forward);
       dz=-Math.sign(forward)*Math.sqrt(max(0,forward*forward-dx*dx));
     }
   }
-  const flight=m.flight;
-  m.move(dx,dz,dt);
-  if(flight&&!m.flight){
+  const {flight,jet,air,node,thrust}=m;
+  m.move(dx,dz,dt,controls.has('Space')||jumpPointer!==undefined);
+  if(!jet&&m.jet){
+    moved=true;
+    if(!flightHint){
+      flightHint=true;
+      toast('Hold '+(matchMedia('(pointer:coarse)').matches?'jump':'Space')+' to rise · Release to descend',2300);
+    }
+  }
+  if(!thrust&&m.thrust)note(-14,0,.32);
+  if(node!==m.node)score();
+  if(air&&!m.air&&(flight||m.node>=0)){
     pulseUntil=time+1.4;
     if(m.node>=0){
       const first=!visited.has(m.node);
@@ -374,42 +403,75 @@ function move(dt){
   document.body.classList.toggle('travelling',moved);
   const a=m.face-player.rotation.y;
   player.rotation.y+=Math.atan2(sin(a),cos(a))*(1-Math.exp(-16*dt));
-  shadow.visible=!m.flight;
-  shadow.position.set(m.x,m.base+.025,m.z);shadow.material.opacity=.88-.42*(m.y-m.base);
-  animate(time,dt,m.speed,m.air,time<talkUntil);
+  shadow.visible=!m.flight&&m.base!==null&&m.y>=m.base;
+  if(shadow.visible){
+    shadow.position.set(m.x,m.base+.025,m.z);shadow.material.opacity=max(.39,.88-.42*(m.y-m.base));
+  }
+  animate(time,dt,m.speed,m.air,time<talkUntil,m.thrust);
+  const power=$('power');
+  power.hidden=!m.jet&&m.charge===1;
+  if(!power.hidden){
+    const percent=Math.ceil(m.charge*100);
+    power.style.setProperty('--power',percent+'%');
+    power.dataset.state=m.empty?'empty':m.thrust?'burn':'idle';
+    power.lastElementChild.textContent=percent+'%';
+  }
   updateLocation();
 }
-let follow=0;
-function orbit(dt){
+let follow=0,boostView=0,flightHint=false;
+function orbit(dt,view=camera){
   follow+=((moved?1:0)-follow)*(1-Math.exp(-4*dt));
-  const elevation=1.58+follow*1.39;
+  boostView+=((m.jet?1:0)-boostView)*(1-Math.exp(-6*dt));
+  const elevation=1.58+follow*1.39+boostView*1.45;
   const distance=5.47+(camera.aspect<1?1.52:0);
   const offset=.62*(1-follow)+(camera.aspect<1?.56:0);
   const range=distance*cos(pitch);
   // Cut away roofs and passing train cars between the trailing camera and courier.
-  const down=.26*follow-.012-pitch;
+  const down=.26*follow-.012-pitch+.31*boostView;
   const bottomRay=sin(down)+cos(down)*Math.tan(camera.fov*Math.PI/360);
   const near=min(distance-1.77,.95*(elevation-distance*sin(pitch))/max(.05,bottomRay));
-  if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix()}
+  if(view.near!==near){view.near=near;view.updateProjectionMatrix()}
   const centerX=m.x+offset*cos(yaw),centerZ=m.z-offset*sin(yaw);
   const x=centerX+sin(yaw)*range,z=centerZ+cos(yaw)*range;
-  const y=m.base+.34*(m.y-m.base)+elevation-distance*sin(pitch);
-  camera.position.set(x,y,z);
-  camera.rotation.set(.012-.26*follow+pitch,yaw,0,'YXZ');
+  const lift=m.jet?(m.base===null?.55:clamp((m.y-m.base)*.66,0,.55)):(m.y-m.base)*.66;
+  const y=m.y-lift+elevation-distance*sin(pitch);
+  view.position.set(x,y,z);
+  view.rotation.set(-down,yaw,0,'YXZ');
+}
+function beginReturn(){
+  ride.start();resetPosition();prompt.blur();
+  ride.update(0);
+  document.body.classList.add('returning');
+  $('location').textContent='Signal return';
+  $('notice').hidden=true;shadow.visible=false;
+  pulseUntil=time+7;
+  note(-12);note(-5,.12);note(0,.25);
 }
 let previous=performance.now();
 function frame(now){
   const dt=min(.09,(now-previous)*.001);
   previous=now;
-  if(!help.open){time+=dt;move(dt);orbit(dt)}
-  const pickup=library.update(time,help.open?undefined:m);
+  if(!help.open){
+    time+=dt;
+    if(ride.active){
+      orbit(0,ride.endCamera);
+      if(ride.update(dt))home();
+      else animate(time,dt,0,true,false,false,true);
+    }
+    if(!ride.active){
+      move(dt);orbit(dt);
+      if(m.fallen)beginReturn();
+    }
+  }
+  const courier=help.open||ride.active?undefined:m;
+  const pickup=library.update(time,courier);
   if(pickup){
     melody();readBook(pickup);toast('Book caught · Read it again in Memory Grove');
   }
   const activity=busy?1:clamp(pulseUntil-time,0,1);
   webTick(time,activity);neuronTick(time,visited,activity);
   gateTick(time);skyTick(time);islandTick(time);
-  words.update(time,m,camera,(n,total)=>{
+  words.update(time,courier,camera,(n,total)=>{
     collected=n;score();note([0,2,4,7,9,12,14,16][n-1]);
     if(n===total){library.add(entry);melody();toast('A book appeared in Memory Grove. Take the first branch to read it.',4800)}
   });

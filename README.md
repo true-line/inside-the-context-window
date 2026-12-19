@@ -8,6 +8,8 @@ Take the first left off the railway. Jump from the luminous circle on the Memory
 
 In Memory Grove, use a floating book’s shadow to line up a jump. Catching a book opens the saved exchange. The book stays available through the grove’s reading menu.
 
+Jump off a ledge for an automatic boost. Hold jump to rise, steer with the movement controls and release to descend. The jetpack has 3.6 seconds of thrust and recharges faster on the ground. An empty pack must recover to 20% before it can fire again. If you fall into the clouds, you become a white signal in the teal pipes and ride back to Token Station. Your trail, conversation, books and lit neurons stay with you.
+
 ## Play locally
 
 With Node.js 22 or later and Python 3 installed, run
@@ -24,7 +26,8 @@ Open http://127.0.0.1:3000 in a WebGL 2 browser. `npm run build` generates a sta
 |---|---|
 | Move | WASD, arrow keys or touch stick |
 | Look around | Drag |
-| Jump | Space or touch jump button |
+| Jump or follow a neuron link | Tap Space or the jump button |
+| Fly | Hold Space or the jump button, release to descend |
 | Talk or inspect | E or the nearby action button |
 | Write a prompt | Enter or select the prompt bar |
 | Return to station | R or the home icon |

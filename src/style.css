@@ -28,7 +28,15 @@ form button{border-radius:31%;height:var(--size);width:var(--size);padding:0;fon
 form button:hover,.primary:hover{background:#ffac24}
 #notice,#score,#talk,#peek{border-radius:24px;border:1px solid var(--edge);background:var(--ink);padding:8px 16px;font-weight:650;text-align:center;font-size:clamp(14px,1.95vh,18px);box-shadow:0 4px 13px #0b103237}
 #notice{position:fixed;top:13%;left:50%;transform:translateX(-50%);max-width:90%;pointer-events:none;width:max-content}
-#score{position:fixed;left:var(--gap);top:calc(var(--gap) + max(42px,6.2vh));font-size:14px;color:#beffff}
+#readouts{position:fixed;left:var(--gap);top:calc(var(--gap) + max(42px,6.2vh));display:grid;justify-items:start;gap:6px;pointer-events:none}
+#score{font-size:14px;color:#beffff}
+#power{display:flex;align-items:center;gap:7px;--light:var(--cyan);color:#efffff;font-size:13px;font-weight:650;background:var(--ink);border:1px solid var(--edge);border-radius:18px;padding:6px 11px}
+#power[data-state=empty]{--light:#ffad44}
+#power svg{width:15px;fill:var(--light);stroke:var(--light)}
+#power span{height:8px;width:70px;background:linear-gradient(90deg,var(--light) var(--power),#39506c var(--power));mask:repeating-linear-gradient(90deg,black 0 6px,transparent 6px 7px)}
+#power strong{color:var(--light);font-variant-numeric:tabular-nums;text-align:right;min-width:37px}
+#power[data-state=burn] svg{filter:drop-shadow(0 0 4px #0ff)}
+.returning :is(#dock,#readouts,#jump,#joystick,#notice){display:none}
 #talk{color:#ffdb8b}#peek{max-width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;display:block}
 dialog,#panel{background:var(--ink);border:1px solid var(--edge);border-radius:22px;box-shadow:0 16px 50px #0206205c;backdrop-filter:blur(18px);padding:18px 23px}
 dialog{width:min(450px,93vw);max-height:89dvh}
@@ -78,7 +86,7 @@ b,#speaker{color:var(--cyan)}
   #dock{width:94vw;bottom:14px}
   #joystick,#jump{bottom:100px}
   #place{font-size:17px;padding-right:.5em}
-  #notice{top:19%;font-size:14px}
+  #notice{top:max(19%,143px);font-size:14px}
   #panel{font-size:15px}
   nav{gap:4px}
 }

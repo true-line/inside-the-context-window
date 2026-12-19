@@ -6,6 +6,7 @@ test('the station guide gives directions and reports the current location', () =
   assert.match(stationGuide('Where is Memory Grove?'), /first bridge on the left/);
   assert.match(stationGuide('How do I get to Neuron City?'), /Jump from its glowing circle/);
   assert.match(stationGuide('How do I catch a book in Memory Grove?'), /shadow/);
+  assert.match(stationGuide('How do I fly?'), /Hold Space/);
   assert.match(stationGuide('Where am I?', 'Lens Lookout'), /Lens Lookout/);
   assert.match(stationGuide('What is the KV cache?'), /keys and values/);
   assert.match(stationGuide('What is a token?'), /piece of text/);

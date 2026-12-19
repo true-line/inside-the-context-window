@@ -36,7 +36,7 @@ function workshop() {
   function finish() {
     for (const [parent,parts] of batches) for(const [material,geos] of parts) {
       const mesh = new T.Mesh(mergeGeometries(geos),material)
-      mesh.castShadow = material !== lit
+      mesh.castShadow = !material.isMeshBasicMaterial
       parent.add(mesh)
     }
     batches.clear()
@@ -60,7 +60,54 @@ function workshop() {
   return {add,ball,box,rod,line,enamel,lit,finish}
 }
 
-function courier({ball,box,rod,line,enamel,lit}) {
+function jetpack(body,{ball,rod,box,enamel,lit}) {
+  // The tanks share the body batches. Both plumes pulse together at the nozzle.
+  const plume=joint(body,0,-.059,-.224)
+  const fringe=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.46,depthWrite:false})
+  for(const s of [-1,1]){
+    const x=.202*s
+    const ring=(low,high,bottom,top,color,finish=enamel)=>
+      rod(body,color,[x,low,-.224],[x,high,-.224],bottom,top,finish)
+    ring(.047,.224,.058,.058,pearl)
+    ball(body,0xff7711,x,.23,-.224,.059,.056,.059,enamel)
+    ring(.202,.23,.061,.061,brass)
+    ring(.171,.202,.059,.059,navy)
+    ring(.18,.191,.06,.06,aqua,lit)
+    box(body,0xf9690e,x,.115,-.279,.033,.079,.015,.007,enamel)
+    ring(.017,.055,.054,.062,0xff7711)
+    ring(-.037,.017,.067,.038,navy)
+    ring(-.054,-.034,.068,.068,brass)
+    ring(-.063,-.054,.059,.061,aqua,lit)
+    const mouth=[x,0,0]
+    rod(plume,0xf7ffff,mouth,[x+s*.041,-.46,-.052],.052,.004,lit)
+    rod(plume,0x06f6ff,mouth,[x+s*.075,-.72,-.087],.077,.001,fringe)
+  }
+  const sparks=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial(),22)
+  sparks.boundingSphere=new T.Sphere(vec(0,-.47,0),.8)
+  const spark=new T.Object3D()
+  for(let i=0;i<sparks.count;i++)sparks.setColorAt(i,new T.Color([aqua,0xff9919,0xffffff,aqua][i%4]))
+  plume.add(sparks)
+  plume.visible=false
+  plume.scale.y=0
+  return (t,active)=>{
+    plume.visible=active
+    plume.scale.y=active ? 1+.09*sin(t*34)+.05*sin(t*55) : 0
+    if(!active)return
+    for(let i=0;i<sparks.count;i++){
+      const p=(t*2.8+i*.618)%1, a=i*2.4, s=i%2?1:-1
+      const r=.052+p*.093, size=.019*(1-p*p)
+      spark.position.set(s*(.202+.09*p)+cos(a)*r,-.91*p,-.1*p+sin(a)*r)
+      spark.scale.set(size,size*2.4,size)
+      spark.rotation.z=s*.12+cos(a)*.15
+      spark.updateMatrix()
+      sparks.setMatrixAt(i,spark.matrix)
+    }
+    sparks.instanceMatrix.needsUpdate=true
+  }
+}
+
+function courier(kit) {
+  const {ball,box,rod,line,enamel,lit}=kit
   const player = new T.Group()
   const body = joint(player,0,0.325)
   const helmet = joint(body,0,0.455)
@@ -124,20 +171,26 @@ function courier({ball,box,rod,line,enamel,lit}) {
     }
     box(body,brass,s*.15,.147,-.2,.021,.08,.075,.009,enamel)
   }
-  let phase=0, run=0, air=0
-  function update(t,dt,speed,jump){
+  const exhaust=jetpack(body,kit)
+  let phase=0, run=0, air=0, boost=0, tuck=0
+  function update(t,dt,speed,jump,thrust,returning){
     run = T.MathUtils.damp(run,speed,14,dt)
     air = T.MathUtils.damp(air,jump?1:0,18,dt)
+    boost = T.MathUtils.damp(boost,thrust&&!returning?1:0,16,dt)
+    tuck = T.MathUtils.damp(tuck,returning?1:0,16,dt)
+    exhaust(t,thrust&&!returning)
+    const free=1-boost-tuck
     phase += dt*speed*14
     const step = (sin(phase)*run+.15*(1-run))*(1-air)
-    body.position.y=.325+.003*sin(3*t)+.013*step*step
-    body.rotation.set(.115*run+.03*air,.09*step,.045*step)
-    helmet.rotation.set(-.04*run+.024*cos(3*t),-.09*step,.04*step)
+    body.position.y=.325+.003*sin(3*t)+.013*step*step+.025*boost*sin(8*t)
+    body.rotation.set((.115*run+.03*air)*free+.42*boost-.39*tuck,.09*step*free,.045*step*free+.07*boost*sin(4*t))
+    helmet.rotation.set(-.04*run*free+.024*cos(3*t)-.31*boost+.53*tuck,-.09*step*free,.04*step*free)
     for(const {s,arm,leg,knee} of limbs){
-      arm.rotation.z=s*(.19+.045*cos(3*t)+air*.93)
-      arm.rotation.x=s*step*.78-.13
-      leg.rotation.x=-s*step*.8-air*(s===1 ? .85 : -.3)
-      knee.rotation.x=Math.max(0,s*cos(phase))*.82*run+.44*air
+      const kick=s*sin(7*t)
+      arm.rotation.z=s*((.19+.045*cos(3*t)+air*.93)*free+(.85+.06*kick)*boost-.14*tuck)
+      arm.rotation.x=(s*step*.78-.13)*free+.3*boost-1.18*tuck
+      leg.rotation.x=(-s*step*.8-air*(s===1 ? .85 : -.3))*free+(-.14+.24*kick)*boost-1.36*tuck
+      knee.rotation.x=(Math.max(0,s*cos(phase))*.82*run+.44*air)*free+(.68+.19*kick)*boost+1.59*tuck
     }
   }
   return {player,update}
@@ -393,8 +446,8 @@ export function createCharacters() {
     player:astronaut.player,
     princess:claude.princess,
     // Time and frame delta are in seconds. Speed is a fraction of full stride.
-    animate(t,dt,speed=0,jump=false,talking=false) {
-      astronaut.update(t,dt,speed,jump)
+    animate(t,dt,speed=0,jump=false,talking=false,thrust=false,returning=false) {
+      astronaut.update(t,dt,speed,jump,thrust,returning)
       claude.update(t,dt,talking)
     }
   }

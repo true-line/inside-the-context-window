@@ -13,6 +13,9 @@ const routes = [
 export function stationGuide(question, location) {
   const q = question.toLowerCase().trim().replace(/[?!.]+$/, '');
   if (/^where am i(?: now| right now)?$/.test(q)) return "You're at " + location + '.';
+  if (/^(?:jetpack|how (?:do i|can i|to) (?:fly|use (?:my |the )?jetpack))$/.test(q)) {
+    return 'Hold Space or the jump button to rise. Steer with the movement controls. Release to descend and recharge. Jumping off an edge fires a short burst. If you fall, the teal pipes carry you back to Token Station.';
+  }
   if (/^(?:help|how (?:do i|to) (?:play|start)|what (?:do i do|can i do|is token station))(?: here| this game)?$/.test(q)) {
     return 'Send a question and walk through the gate with WASD, the arrow keys or the left stick. Follow the words to make a book. Take the first left to visit Memory Grove or jump from the glowing circle to climb the neurons.';
   }
