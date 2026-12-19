@@ -94,8 +94,9 @@
       </div>
       <button id="dismissBoard" type="button" aria-label="Close boarding pass">×</button>
     </div>
-    <p id="crewHint">Everyone in the station can see your nickname and movement. Pick a nickname without personal details. Click a courier to chat.</p>
+    <p id="crewHint">Players see your nickname, uniform and movement. Keep personal details out of your call sign.</p>
     <form id="joinForm">
+      <div id="courierDetails">
       <label for="callsign">Call sign
         <input id="callsign" name="callsign" placeholder="Choose a nickname" minlength="1" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" required>
       </label>
@@ -119,6 +120,19 @@
             <span><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M12 12a7 7 0 0 1 9-9l-5 5 4 4 5-5a7 7 0 0 1-9 9l-8 8a3 3 0 0 1-4-4z"/><circle cx="6.4" cy="21.6" r=".7"/></svg>Engineer</span>
           </label>
         </div>
+      </fieldset>
+      <div id="uniform">
+        <canvas width="304" height="352" id="outfit" aria-hidden="true"></canvas>
+        <span id="uniformName">Select a team</span>
+        <button type="button" id="rotateSuit" title="Turn courier around" aria-label="Turn courier around">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7C1 8 1 16 12 16s11-8 5-9M8 12l4 4-4 4"/></svg>
+        </button>
+      </div>
+      </div>
+      <fieldset id="teamChoice" aria-describedby="teamRules">
+        <legend>Team <span id="teamScope"></span></legend>
+        <div id="teams"></div>
+        <p id="teamRules" role="status">Checking your team…</p>
       </fieldset>
       <div id="joinError" role="status"></div>
       <div class="row">

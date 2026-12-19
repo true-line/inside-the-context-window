@@ -20,7 +20,11 @@ The round replays the latest completed SmolLM2 answer. With no model answer yet,
 
 ## Play together
 
-On the hosted Site, choose a nickname and join the station, or select **Play solo**. Up to 12 couriers share one station. Each tab is a separate guest. Everyone in the room sees your nickname, role and movement. Scout, Healer, Tank and Engineer change your gear. All four use the same robot voice. Your progress, prompts, books and defense round stay in your tab.
+On the hosted Site, choose a nickname and team to join the station, or select **Play solo**. Up to 12 couriers share one station. Each tab has its own courier. Everyone in the room sees your nickname, role and movement. Scout, Healer, Tank and Engineer change your gear. All four use the same robot voice. Your progress, prompts, books and defense round stay in your tab.
+
+Pick one of 13 teams on your boarding pass. Try different uniforms and turn the courier around before joining. Your first pick is locked until the following Sunday. Open the crew list on Sunday (00:00–23:59 UTC) to switch once. Keeping your team takes no action. Nickname and role changes are independent of team choice.
+
+The server saves your team and pick time under a hash of your Site account ID or a random guest ID stored in the browser. Tabs sharing that identity share one team. Guest choices do not follow you to a different browser or survive clearing site data. If browser storage is unavailable, the guest ID lasts only for the tab.
 
 Click a courier, their name or a row in the crew list. Type a message of up to 160 characters and press Enter to preview it. SmolLM2 rewrites the message on your device in a robot voice. Common game phrases use constrained generation to keep important details intact. Threats can turn into a neutral cooldown message. Other messages use open-ended generation with basic checks. Read the preview carefully because the model can change the meaning. The first download is about 390 MB. If the model is unavailable, the message stays unsent. Press **Send** or Enter again to send only the rewrite to the server and show it in a bubble to the selected player. Use **Mute** to hide that player’s messages for this session. **×** or Escape restores the prompt bar.
 

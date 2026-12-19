@@ -61,3 +61,50 @@ test('switching roles and leaving release owned resources once and spare caller 
   assert.equal(peer.player.parent,null);
   for(const count of disposal.values())assert.equal(count,1);
 });
+
+test('team paint matches on local and peer rigs, preserves role gear and restores solo colors',()=>{
+  const local=createCharacters(),peer=createPeer();
+  const blue={primary:'#1467ee',trim:'#effaff',glow:'#72ffe1'};
+  const red={primary:'#d8214d',trim:'#ffcb39',glow:'#fff04e'};
+  function colors(root){
+    const list=[];
+    root.traverse(m=>{if(m.geometry?.attributes.color)list.push(m.geometry.attributes.color)});
+    return list;
+  }
+  const paint=attrs=>attrs.map(a=>a.array.slice());
+  const base=colors(local.player), solo=paint(base);
+  const royal=colors(local.princess), untouched=paint(royal);
+  const remote=colors(peer.player);
+  local.setTeam(blue);
+  assert.deepEqual(paint(remote),solo);
+  const uniform=paint(base);
+  for(const tint of Object.values(blue)){
+    const [r,g,b]=new Float32Array(new T.Color(tint).toArray());
+    const matches=base.filter(a=>a.array.some((v,i)=>i%3===0&&v===r&&a.array[i+1]===g&&a.array[i+2]===b));
+    assert.ok(matches.length>=3,'multiple panels wear '+tint);
+  }
+  for(const role of ['healer','scout','tank','engineer']){
+    peer.setRole(role);
+    const gear=colors(peer.player).filter(a=>!remote.includes(a));
+    const expected=paint(gear);
+    peer.setTeam(blue);
+    local.setRole(role);
+    assert.deepEqual(paint(remote),uniform);
+    assert.deepEqual(paint(colors(peer.player)),paint(colors(local.player)));
+    const versions=remote.map(a=>a.version);
+    peer.setTeam({...blue});
+    peer.animate(1,.016,.8,true,false,true);
+    assert.deepEqual(remote.map(a=>a.version),versions);
+    peer.setTeam(red);
+    assert.ok(remote.some((a,i)=>a.array.some((v,j)=>v!==uniform[i][j])));
+    assert.deepEqual(paint(gear),expected);
+    peer.setTeam(null);
+    assert.deepEqual(paint(remote),solo);
+    assert.deepEqual(paint(gear),expected);
+  }
+  local.setRole(null);
+  local.setTeam(null);
+  assert.deepEqual(paint(colors(local.player)),solo);
+  assert.deepEqual(paint(royal),untouched);
+  peer.dispose();
+});

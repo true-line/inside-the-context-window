@@ -2,11 +2,26 @@ import * as T from 'three';
 import {createPeer} from './characters.js';
 import {validName} from './conduct.js';
 import {rewrite,cancel} from './model.js';
+import {teamPicker,paint} from './uniform.js';
+import {teams} from './teams.js';
 import {START} from './route.js';
 
 const $=id=>document.getElementById(id);
 const colors={scout:'#44fff4',healer:'#69f5a4',tank:'#ffb444',engineer:'#bb97ff'};
 const title=role=>role[0].toUpperCase()+role.slice(1);
+
+function guestKey(){
+  const key='token-station.team';
+  const guest=crypto.randomUUID();
+  try{
+    const stored=window.localStorage.getItem(key);
+    if(stored&&/^[0-9a-f-]{36}$/.test(stored))return stored;
+    window.localStorage.setItem(key,guest);
+  }catch{
+    // Storage can be unavailable in an embedded or private browser.
+  }
+  return guest;
+}
 
 async function call(op,session,body={}){
   const response=await fetch('/api/room',{
@@ -18,14 +33,17 @@ async function call(op,session,body={}){
   if(!response.ok||!data){
     const err=new Error(data?.error||'Station unavailable. Try again.');
     err.expired=response.status===401;
+    err.locked=data?.locked===true;
     throw err;
   }
   return data;
 }
 
-export function createCrew({scene,camera,player,m,setRole,clearControls,toast,localModel,isRiding,inDefense,isBusy}){
+export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clearControls,toast,localModel,isRiding,inDefense,isBusy}){
   const board=$('boarding'),form=$('joinForm'),prompt=$('prompt'),arrow=prompt.form.querySelector('button');
   const crew=$('crew'),preview=$('radioStatus'),send=$('sendRadio'),name=$('callsign');
+  const guest=guestKey();
+  const picker=teamPicker(renderer,()=>call('team',null,{guest}));
   const peers=new Map(),seen=new Set(),muted=new Set();
   const point=new T.Vector3(),ray=new T.Raycaster();
   let session,me,timer,target,draft,check=0,checking=false,sending=false,ready,editing=false;
@@ -46,9 +64,18 @@ export function createCrew({scene,camera,player,m,setRole,clearControls,toast,lo
   }
   function identify(peer,data){
     peer.id=data.id;peer.name=data.name;peer.role=data.role;
+    peer.team=data.team;
+    const team=teams[data.team];
     peer.setRole(data.role);
+    peer.setTeam(team??null);
     peer.tag.style.setProperty('--role',colors[data.role]);
     peer.label.textContent=data.name+' · '+title(data.role);
+    if(team){
+      const emblem=document.createElement('small');
+      paint(emblem,team);
+      emblem.textContent=team.name;
+      peer.label.append(emblem);
+    }
     if(peer===target)$('recipient').textContent=data.name;
   }
   function bubble(peer,text,age=0){
@@ -62,7 +89,9 @@ export function createCrew({scene,camera,player,m,setRole,clearControls,toast,lo
     for(const p of peers.values()){
       const row=document.createElement('button');
       row.className='crewRow';row.style.setProperty('--role',colors[p.role]);
-      row.textContent=p.name+' · '+title(p.role)+(muted.has(p.id)?' · Muted':'');
+      const team=teams[p.team];
+      if(team)paint(row,team);
+      row.textContent=p.name+' · '+title(p.role)+(team?' · '+team.name:'')+(muted.has(p.id)?' · Muted':'');
       row.onclick=()=>select(p);
       $('roster').append(row);
     }
@@ -76,6 +105,10 @@ export function createCrew({scene,camera,player,m,setRole,clearControls,toast,lo
   }
   function apply(snapshot){
     let changed=false;
+    if(me.team!==snapshot.team){
+      identify(me,snapshot);
+      if(board.open)picker.refresh();
+    }
     for(const peer of peers.values()){
       if(!snapshot.peers.some(p=>p.id===peer.id)){remove(peer);changed=true;}
     }
@@ -85,8 +118,8 @@ export function createCrew({scene,camera,player,m,setRole,clearControls,toast,lo
         p=badge(createPeer());peers.set(data.id,p);
         p.player.position.fromArray(data.pose);scene.add(p.player);
       }
-      if(p.name!==data.name||p.role!==data.role){
-        if(p===target)deselect();
+      if(p.name!==data.name||p.role!==data.role||p.team!==data.team){
+        if(p===target&&(p.name!==data.name||p.role!==data.role))deselect();
         identify(p,data);changed=true;
       }
       p.pose=data.pose;p.position.fromArray(p.pose);
@@ -108,7 +141,7 @@ export function createCrew({scene,camera,player,m,setRole,clearControls,toast,lo
     session=undefined;
     for(const peer of peers.values())remove(peer);
     me.tag.remove();me=undefined;
-    setRole(null);seen.clear();muted.clear();roster();
+    setRole(null);setTeam(null);seen.clear();muted.clear();roster();
   }
   async function sync(current){
     if(session!==current)return;
@@ -134,30 +167,34 @@ export function createCrew({scene,camera,player,m,setRole,clearControls,toast,lo
     $('solo').textContent=me?'Leave crew':'Play solo';
     if(me){name.value=me.name;form.elements.role.value=me.role;}
     board.showModal?.();
+    if(board.open)picker.open();
   }
-  function close(){board.close();document.activeElement.blur();}
+  function close(){picker.close();board.close();document.activeElement.blur();}
   crew.hidden=false;$('crewHelp').hidden=false;crew.onclick=open;
   $('dismissBoard').onclick=close;
   board.oncancel=e=>{if(editing)e.preventDefault();};
   $('solo').onclick=()=>{leave();close();};
   form.onsubmit=async e=>{
     e.preventDefault();
-    if(editing)return;
+    if(editing||$('board').disabled)return;
     const nickname=name.value.trim().normalize('NFKC'),role=form.elements.role.value;
     if(!validName(nickname)){
       $('joinError').textContent='Pick a friendly nickname. Use letters, numbers, spaces, _ or -.';
       return;
     }
+    const team=picker.value;
+    if(!team){$('joinError').textContent='Choose a team to join.';return;}
     editing=true;
     for(const id of ['board','dismissBoard','solo'])$(id).disabled=true;
     $('joinError').textContent='Connecting…';
     const old=session;
+    let reloadTeam=false;
     try{
-      const result=await call(session?'profile':'join',session,{name:nickname,role,pose:pose()});
+      const result=await call(session?'profile':'join',session,{name:nickname,role,team,guest,pose:pose()});
       if(session!==old)return;
       clearTimeout(timer);deselect();
       session={id:result.id,key:result.key??old?.key};
-      me??=badge({player,setRole},true);
+      me??=badge({player,setRole,setTeam},true);
       identify(me,result);apply(result);roster();
       // Keep arrivals visible and selectable if someone is already at spawn.
       if(!old&&!m.air&&m.x===START.x&&m.z===START.z){
@@ -169,10 +206,12 @@ export function createCrew({scene,camera,player,m,setRole,clearControls,toast,lo
       toast(peers.size?'Click a courier or their name to chat.':'Crew online · Waiting for another player.');
     }catch(err){
       if(err.expired)leave();
+      reloadTeam=err.locked;
       $('joinError').textContent=err.message;
     }finally{
       editing=false;
       for(const id of ['board','dismissBoard','solo'])$(id).disabled=false;
+      if(reloadTeam)picker.refresh();
     }
   };
   window.addEventListener('pagehide',leave);

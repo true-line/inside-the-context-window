@@ -151,12 +151,12 @@ b,#speaker{color:var(--cyan)}
   #transcript{max-height:1.55em}
 }
 #crew{color:#acfffb;border-color:#68f7e99c}
-#boarding{width:min(490px,94vw);max-height:94dvh;padding:clamp(15px,4vw,24px);background:radial-gradient(ellipse at 8% 0,#154566bb,transparent 48%),#08152bf7;border-color:#75fff38c;box-shadow:0 20px 64px #0008,inset 0 1px 0 #acffff4d;scrollbar-width:thin}
+#boarding{width:min(814px,95vw);max-height:94dvh;padding:clamp(15px,4vw,24px);background:radial-gradient(ellipse at 8% 0,#154566bb,transparent 48%),#08152bf7;border-color:#75fff38c;box-shadow:0 20px 64px #0008,inset 0 1px 0 #acffff4d;scrollbar-width:thin}
 #boarding::backdrop{background:#020918a8}
 .passLine{display:flex;gap:9px;align-items:center;color:var(--cyan);font-weight:750;letter-spacing:.16em;text-transform:uppercase;font-size:12px}
 #passTitle{font-size:26px;letter-spacing:-.03em}
 #crewHint{font-size:14px;margin:5px 0 16px}
-#joinForm{display:grid;gap:16px;font-size:14px;font-weight:650}
+#joinForm{display:grid;grid-template-columns:minmax(275px,.88fr) minmax(350px,1.12fr);gap:15px 23px;font-size:14px;font-weight:650}
 #callsign{display:block;border:1px solid var(--edge);background:#061023b8;border-radius:11px;padding:11px 14px;font:500 16px system-ui,sans-serif;width:100%;margin-top:6px}
 #callsign:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #5cffff21}
 #callsign::placeholder,#joinForm legend span{color:#aec1d6}
@@ -172,6 +172,7 @@ b,#speaker{color:var(--cyan)}
 .roles input:checked+span{color:var(--role);background:color-mix(in srgb,var(--role) 14%,transparent)}
 .roles input:checked+span::after{content:"";position:absolute;top:8px;right:8px;width:6px;height:6px;transform:rotate(45deg);background:currentColor;box-shadow:0 0 8px currentColor}
 .roles input:focus-visible+span{outline:2px solid white;outline-offset:2px}
+#joinForm .row,#joinError{grid-column:1/-1}
 #joinForm .row{border-top:1px dashed var(--edge);padding-top:16px}
 #board{flex:1}
 #board:disabled,#sendRadio:disabled{opacity:.62;cursor:default}
@@ -180,7 +181,7 @@ b,#speaker{color:var(--cyan)}
 #roster{display:grid;gap:6px;margin-top:17px;max-height:23dvh;overflow:auto;scrollbar-width:thin;font-size:14px}
 #roster::before{content:"Players here";font-weight:650}
 .crewRow{border-radius:10px;gap:10px;justify-content:flex-start;padding:8px 12px;overflow-wrap:anywhere}
-.crewRow::before{content:"";width:8px;height:8px;background:var(--role,var(--cyan));transform:rotate(45deg);flex-shrink:0}
+
 .directing #dock>:not(form,#direct){display:none}
 .directing #dock{width:min(94vw,590px);gap:5px;--size:clamp(32px,5.2vh,48px)}
 .directing #dock form,#direct{border-color:#5cffff;background:#081a31f5;box-shadow:0 3px 16px #01091e80}
@@ -195,7 +196,7 @@ b,#speaker{color:var(--cyan)}
 @media(pointer:coarse) and (min-width:631px){.directing #dock{width:min(61vw,590px)}}
 @media(max-width:630px){.directing :is(#joystick,#jump){bottom:calc(150px + min(15dvh,70px))}}
 @media(max-height:510px){
-  #boarding{padding:12px 16px;width:min(680px,96vw)}
+  #boarding{padding:12px 16px}
   #passTitle{font-size:21px}
   #crewHint{margin:1px 0 8px;font-size:13px}
   #joinForm{gap:10px}
@@ -204,8 +205,67 @@ b,#speaker{color:var(--cyan)}
   .roles svg{width:23px;height:23px}
 }
 @media(max-height:510px) and (min-width:540px){
-  #joinForm{grid-template-columns:2fr 3fr}
-  #joinForm .row,#joinError{grid-column:1/-1}
   .directing #dock{width:min(calc(100vw - 190px),590px)}
   .directing :is(#joystick,#jump){bottom:16px}
+}
+
+/* Fitting room and weekly team selection */
+#courierDetails{display:flex;flex-direction:column;gap:12px;min-width:0}
+#uniform{position:relative;flex:1;min-height:178px;border-radius:16px;overflow:hidden;border:1px solid color-mix(in srgb,var(--glow) 35%,transparent);background:radial-gradient(ellipse at 50% 53%,color-mix(in srgb,var(--suit) 38%,#102346),transparent 73%),linear-gradient(#0b1831,#071023)}
+#uniform::before{content:"";position:absolute;inset:0;background:linear-gradient(#d9faff0d 1px,transparent 1px),linear-gradient(90deg,#d9faff0d 1px,transparent 1px);background-size:24px 24px;mask-image:linear-gradient(90deg,transparent,black,transparent)}
+#uniform::after{content:"";position:absolute;bottom:32px;left:50%;width:43%;height:12%;transform:translateX(-50%);border-radius:50%;border:1px solid var(--glow);box-shadow:0 0 15px color-mix(in srgb,var(--glow) 40%,transparent),inset 0 0 12px var(--suit)}
+#outfit{position:absolute;bottom:28px;left:50%;height:calc(100% - 32px);max-width:100%;object-fit:contain;transform:translateX(-50%) scaleY(-1);z-index:1}
+#uniformName{position:absolute;bottom:8px;width:100%;text-align:center;color:var(--glow);font-size:13px;letter-spacing:.025em}
+#rotateSuit{position:absolute;right:9px;top:9px;z-index:2;border-radius:50%;padding:7px;color:var(--glow)}
+#teamChoice{min-width:0}
+#teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#teams label{cursor:pointer;position:relative}
+#teams input{position:absolute;opacity:0;width:1px;height:1px}
+#teams span{display:flex;align-items:center;gap:9px;min-height:41px;height:100%;font-size:13px;line-height:1.15;padding:5px 8px;border:1px solid #bddbff30;border-radius:10px;background:linear-gradient(115deg,color-mix(in srgb,var(--suit) 18%,transparent),#ffffff05)}
+#teams span::before,.crewRow::before,.callSign small::before{content:"";display:inline-block;flex-shrink:0;width:22px;height:24px;background:linear-gradient(135deg,var(--suit) 31%,var(--trim) 32% 43%,var(--suit) 44% 50%,var(--trim) 51% 58%,var(--suit) 59%);box-shadow:inset 0 2px 2px #fff4;clip-path:polygon(50% 0,100% 14%,94% 69%,50% 100%,6% 69%,0 14%)}
+#teams label:hover span,#teams input:checked+span{border-color:var(--glow);background:color-mix(in srgb,var(--suit) 27%,#10203b)}
+#teams input:focus-visible+span{outline:2px solid white;outline-offset:1px}
+#teams input:checked+span::after{content:"✓";font-weight:900;color:var(--glow);margin-left:auto}
+#teamRules{font-size:13px;font-weight:500;line-height:1.35;color:#cae0f9;margin-top:10px}
+#boarding.locked{width:min(480px,94vw)}
+#boarding.locked #joinForm{grid-template-columns:minmax(0,1fr);gap:12px}
+.locked #teams,.locked #teamChoice legend{display:none}
+.locked #teamRules{text-align:center;margin-top:0}
+#teams input:disabled+span{opacity:.5}
+#boarding .row #board{flex:1.5}
+.callSign small{display:flex;align-items:center;justify-content:center;gap:4px;line-height:1.3;font-size:11px;color:#f2fbff}
+.callSign small::before{width:10px;height:11px}
+button.callSign:hover small,.callSign.selected small{color:#14233d}
+.crewRow::before{width:16px;height:18px}
+@media(max-width:760px){
+  #boarding{width:min(480px,96vw);padding:15px 16px}
+  #joinForm{grid-template-columns:minmax(0,1fr);gap:12px}
+  #courierDetails{display:grid;grid-template-columns:minmax(0,1fr) 30%;gap:10px}
+  #courierDetails fieldset{grid-column:1/-1}
+  #uniform{grid-column:2;grid-row:1;min-height:91px}
+  #uniformName{display:none}
+  #uniform::after{bottom:7px;width:64%}
+  #outfit{bottom:2px;height:98%}
+  #rotateSuit{right:1px;top:1px;padding:4px;font-size:11px}
+  #teams{gap:5px}
+  #teams span{min-height:37px;font-size:clamp(11px,3.2vw,13px);gap:5px;padding:4px 6px}
+  #teams span::before{width:16px;height:18px}
+  .roles span{padding:6px 0;gap:3px}
+  .roles svg{width:23px;height:23px}
+  #crewHint{margin:4px 0 10px;font-size:13px}
+  .locked #uniformName{display:none}
+  .locked #teams{display:block}
+  .locked #teams label{display:none}
+  .locked #teams label:has(input:checked){display:block}
+  .locked #teams input:disabled+span{opacity:1;justify-content:center}
+  .locked #teamRules{margin-top:6px}
+}
+@media(max-height:610px) and (min-width:761px){
+  #boarding{padding:12px 18px}
+  #teamRules{margin-top:7px}
+  #teams span{min-height:32px;padding-block:3px}
+  #teams{gap:4px}
+  #uniform{min-height:135px}
+  .roles span{padding-block:5px}
+  #joinForm{gap:9px 16px}
 }

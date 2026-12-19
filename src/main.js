@@ -58,7 +58,7 @@ let pulseUntil=0,nearPad=false;
 createStation(scene,fx);platform(scene,fx);fx.flush();
 paving(scene);
 const render=matchMedia("(pointer:coarse)").matches?renderer.render.bind(renderer):lightPass(renderer);
-const {player,princess,animate,setRole}=createCharacters();
+const {player,princess,animate,setRole,setTeam}=createCharacters();
 scene.add(player,princess);princess.position.set(npc.x,0,npc.z);princess.rotation.y=-.56;
 const shadow=fx.shadow(0,0,1.42,.95,.9);
 const m=new Motion(islands), words=tokens(scene,fx);
@@ -615,7 +615,7 @@ function frame(now){
 if(import.meta.sites){
   // Set the camera before the boarding dialog pauses movement.
   player.position.set(m.x,m.y,m.z);orbit(0);
-  crew=createCrew({scene,camera,player,m,setRole,clearControls,toast,localModel,
+  crew=createCrew({scene,camera,renderer,player,m,setRole,setTeam,clearControls,toast,localModel,
     isRiding:()=>ride.active,inDefense:()=>!!round,isBusy:()=>busy});
 }
 requestAnimationFrame(frame);
