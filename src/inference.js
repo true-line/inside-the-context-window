@@ -1,4 +1,5 @@
 import {modelProgress} from './progress.js';
+import {replyPrefixes} from './model.js';
 import { env, pipeline, TextStreamer } from '@huggingface/transformers';
 
 // Only model assets cross the network. Inference runs on this worker's CPU
@@ -23,8 +24,10 @@ self.onmessage = async ({ data: { prompt, history } }) => {
     generate ??= await load();
     self.postMessage({ status: 'SmolLM2 · Writing an answer…' });
     let text = '';
+    const ids = [];
     const streamer = new TextStreamer(generate.tokenizer, {
       skip_prompt: true,
+      token_callback_function(chunk) { ids.push(...chunk); },
       callback_function(chunk) {
         text += chunk;
         self.postMessage({ text });
@@ -37,7 +40,7 @@ self.onmessage = async ({ data: { prompt, history } }) => {
     ], { streamer, max_new_tokens: 128, do_sample: false, repetition_penalty: 1.1 });
     const answer = reply.generated_text.at(-1).content.trim();
     if (!answer) throw new Error('Empty answer');
-    self.postMessage({ answer });
+    self.postMessage({ answer, tokens: replyPrefixes(generate.tokenizer, ids, answer) });
   } catch (error) {
     console.warn('Local generation failed', error);
     self.postMessage({ error: generate

@@ -105,3 +105,38 @@ b,#speaker{color:var(--cyan)}
 .travelling input{font-size:clamp(16px,2.3vh,25px)}
 @media(max-height:550px){#dock{--size:32px;bottom:8px}.travelling #dock{--size:30px}input{font-size:16px}}
 #messages button{display:block;width:100%;text-align:left;margin-top:7px;overflow-wrap:anywhere}
+#defend{width:auto;aspect-ratio:auto;min-height:clamp(36px,4.9vh,50px);padding:0 13px;border-radius:28px;gap:6px;font-size:14px;color:#ffe19b;border-color:#ffca6199}
+#defend[aria-pressed=true]{color:#ffdde3;border-color:#ff657c}
+.defending :is(#dock,#notice,#score),.returning :is(#mission,#target,#defend){display:none}
+#mission{--signal:var(--cyan);position:fixed;inset:auto 0 max(var(--gap),env(safe-area-inset-bottom));margin:auto;width:min(570px,90vw);padding:12px 18px;border:1px solid var(--edge);border-radius:17px;background:linear-gradient(125deg,#091533f7,#15112df2);box-shadow:0 5px 14px #030c3166;font-size:15px}
+#mission[data-state=blocked]{--signal:#ff7791;border-color:#ff6889}
+#mission[data-state=complete]{--signal:#8affa9}
+#mission button{flex-shrink:0;padding:4px 9px;font-size:13px}
+#online{white-space:nowrap;font-size:13px;font-weight:700}
+#objective,#online{color:var(--signal)}
+#meter{margin:8px 0;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--signal) var(--sent),#43526a var(--sent))}
+#question{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#ffda99;font-weight:650}
+#transcript{max-height:3em;overflow:auto;overflow-wrap:anywhere;user-select:text;margin:2px 0}
+#mission[data-state=complete] #transcript{max-height:16vh}
+#mission small{color:#c1d4ef;line-height:1.35}
+#target{position:fixed;pointer-events:none;transform:translate(-50%,-100%);border:1px solid #ff8299;border-radius:13px;padding:3px 9px;background:#310f2ee8;color:#ffb8bf;font-size:13px;font-weight:750}
+#target::after{content:"";position:absolute;left:calc(50% - 6px);bottom:-8px;border:6px solid transparent;border-bottom:none;border-top:7px solid #ff7791}
+@media(max-width:700px){
+  #defend{width:36px;padding:0}
+  #defend span{display:none}
+  #place{min-width:0}
+  #place i{flex-shrink:0}
+  #location{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #mission{font-size:13px;padding:9px 11px}
+  #mission .row{gap:6px}
+  #online{font-size:11px}
+  .defending #jump,.defending #joystick{bottom:175px}
+  .defending #joystick{width:76px;height:76px}
+}
+@media(pointer:coarse) and (min-width:701px){#mission{width:min(58vw,570px)}}
+@media(max-height:510px){
+  #mission{width:min(58vw,520px);padding:6px 10px;font-size:12px}
+  #mission small{font-size:11px}
+  .defending #jump,.defending #joystick{bottom:15px}
+  #transcript{max-height:1.55em}
+}

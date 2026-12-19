@@ -13,7 +13,20 @@ export function cancel() {
   }
 }
 
-export async function ask(prompt, history = [], onStatus, onText) {
+// A character can span several generated IDs. Decode each complete prefix
+// and only show advances that agree with the finished, trimmed answer.
+export function replyPrefixes(tokenizer, ids, answer) {
+  const visible = ids.filter(id => !tokenizer.all_special_ids.includes(Number(id)));
+  const prefix = [], tokens = [];
+  for (const id of visible) {
+    prefix.push(id);
+    const text = prefix.length === visible.length ? answer : tokenizer.decode(prefix, { skip_special_tokens: true }).trim();
+    if (text && text !== tokens.at(-1) && answer.startsWith(text)) tokens.push(text);
+  }
+  return tokens;
+}
+
+export async function ask(prompt, history = [], onStatus, onText, onTokens) {
   if (active) cancel();
   worker ??= new Worker('./inference.js', { type: 'module' });
   return new Promise((resolve, reject) => {
@@ -40,6 +53,7 @@ export async function ask(prompt, history = [], onStatus, onText) {
         clearTimeout(job.timer);
         active = undefined;
         resolve(data.answer);
+        onTokens?.(data.tokens);
       }
     };
     watch();

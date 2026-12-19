@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {parts,track,lanes,START} from '../src/route.js';
 import {Motion,floorAt} from '../src/movement.js';
 import {islands} from '../src/islands.js';
-import {ask,cancel} from '../src/model.js';
+import {ask,cancel,replyPrefixes} from '../src/model.js';
 
 test('prompt pieces preserve text and punctuation without unbounded geometry',()=>{
   assert.deepEqual(parts('Why is the sky blue?'),['Why',' is',' the',' sky',' blue','?']);
@@ -25,6 +25,15 @@ test('rails, pickups, side bridges and terrace all have a walkable floor',()=>{
     for(let i=0;i<=100;i++)assert.ok(floorAt(start.x+(a.x-start.x)*i/100,a.z,islands)!==null);
   }
 });
+test('the last railway step onto Crown Terrace works in both directions',()=>{
+  const m=new Motion(islands);
+  Object.assign(m,track(51.5));
+  m.move(0,-1,.3);
+  assert.ok(m.z< -52&&m.y===6);
+  m.move(0,1,.3);
+  assert.ok(m.z> -51.74&&m.y<6);
+});
+
 test('no double jumps, tunneling through keyboard or walking off a bridge',()=>{
   const m=new Motion(islands);
   assert.equal(m.jump(),true);
@@ -38,6 +47,16 @@ test('no double jumps, tunneling through keyboard or walking off a bridge',()=>{
   m.reset();
   assert.equal(m.z,START.z);
 });
+test('reply prefixes retain subwords and punctuation, hiding split UTF-8, padding and EOS',()=>{
+  const bytes=new TextDecoder();
+  const tokenizer={
+    all_special_ids:[0,2],
+    decode:ids=>bytes.decode(Uint8Array.from(ids,Number)),
+  };
+  const answer='Hi 🌎!';
+  const ids=[0n,...Array.from(new TextEncoder().encode(' '+answer+' '),BigInt),2n];
+  assert.deepEqual(replyPrefixes(tokenizer,ids,answer),['H','Hi','Hi 🌎',answer]);
+});
 test('a local worker streams, keeps three turns, cancels and restarts',async t=>{
   let instance;
   class FakeWorker{
@@ -49,11 +68,14 @@ test('a local worker streams, keeps three turns, cancels and restarts',async t=>
   const before=globalThis.Worker;
   globalThis.Worker=FakeWorker;
   t.after(()=>{cancel();globalThis.Worker=before});
-  const updates=[];
-  const result=ask('question',Array.from({length:10},(_,i)=>i),x=>updates.push(x),x=>updates.push(x));
+  const updates=[],batches=[];
+  const result=ask('question',Array.from({length:10},(_,i)=>i),x=>updates.push(x),x=>updates.push(x),tokens=>batches.push(tokens));
   assert.deepEqual(instance.input.history,[4,5,6,7,8,9]);
-  instance.send({status:'Loading'});instance.send({text:'start'});instance.send({answer:'done'});
-  assert.equal(await result,'done');assert.deepEqual(updates,['Loading','start']);
+  instance.send({status:'Loading'});instance.send({text:'Hi'});
+  assert.deepEqual(batches,[]);
+  instance.send({answer:'Hi!',tokens:['Hi','Hi!']});
+  assert.equal(await result,'Hi!');assert.deepEqual(updates,['Loading','Hi']);
+  assert.deepEqual(batches,[['Hi','Hi!']]);
   const old=instance;
   const pending=ask('next');
   cancel();assert.equal(old.ended,true);

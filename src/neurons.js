@@ -98,16 +98,19 @@ export function createNeurons(scene,fx){
   const pulses=new T.InstancedMesh(cell,new T.MeshBasicMaterial({color:0xcfffff}),pipes.length);
   pulses.frustumCulled=false;scene.add(pulses);
   const color=new T.Color();
-  return (t,visited,activity)=>{
+  return (t,visited,activity,round)=>{
     clock.value=t;power.value=activity;
     for(const [i,n] of circuit.entries()){
-      const active=visited.has(i);
-      color.setHex(active?0x5affa5:cyan).multiplyScalar(.84+.16*Math.sin(3*t-n.layer));
+      const active=round||visited.has(i);
+      const target=round&&!round.done&&i===round.target;
+      const tint=target?(round.blocked?0xff153b:0xffa224):active?0x5affa5:cyan;
+      color.setHex(tint).multiplyScalar(.84+.16*Math.sin(3*t-n.layer));
       lights.setColorAt(i,color);
     }
     lights.instanceColor.needsUpdate=true;
     pipes.forEach((p,i)=>{
-      const phase=(t*.94+i*.17)%1;
+      // The same clock drives the physical signals and the castle replay.
+      const phase=((round&&!round.done?round.onlineTime:t)*.94+i*.17)%1;
       p.getPoint(phase,temp.position);
       temp.scale.setScalar(.19+.13*activity);
       temp.updateMatrix();pulses.setMatrixAt(i,temp.matrix);

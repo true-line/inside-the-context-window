@@ -1,6 +1,9 @@
 import {createWeb} from './web.js';
 import {createNeurons} from './neurons.js';
 import {signalRide} from './return.js';
+import {Defense,defenseAim,example} from './defense.js';
+import {createPatrol} from './patrol.js';
+import {skyFloor,skylands} from './skylands.js';
 import {circuit,exit,padAt} from './circuit.js';
 import {archive} from './archive.js';
 import {paving,lightPass} from "./lighting.js";
@@ -59,6 +62,8 @@ scene.add(player,princess);princess.position.set(npc.x,0,npc.z);princess.rotatio
 const shadow=fx.shadow(0,0,1.42,.95,.9);
 const m=new Motion(islands), words=tokens(scene,fx);
 const ride=signalRide(scene,fx,player,camera);
+const patrol=createPatrol(scene);
+let round,lastAnswer,manualView=false;
 player.rotation.y=m.face;
 words.spawn(prompt.value);
 
@@ -141,8 +146,10 @@ async function request(){
   const guide=stationGuide(entry.prompt,$('location').textContent);
   live='';status=guide?'Station guide':'Starting SmolLM2…';chat();
   try{
-    const answer=guide??await ask(entry.prompt,prior,progress,stream);
+    let tokens;
+    const answer=guide??await ask(entry.prompt,prior,progress,stream,prefixes=>{tokens=prefixes;});
     if(id!==job)return;
+    if(tokens?.length)lastAnswer={prompt:entry.prompt,tokens};
     entry.reply=answer;entry.source=guide?'Station guide':'SmolLM2';
     busy=false;live='';turns.push(entry);
     if(turns.length>15)turns.shift();
@@ -156,7 +163,7 @@ async function request(){
 function score(){
   if(m.node>=0){
     $('score').hidden=false;
-    $('score').textContent='Layer '+circuit[m.node].layer+' / 10  ·  '+visited.size+' of '+(exit-1)+' lit';
+    $('score').textContent='Stage '+circuit[m.node].layer+' / 10  ·  '+visited.size+' of '+(exit-1)+' lit';
     return;
   }
   $('score').hidden=!activePrompt;
@@ -171,6 +178,7 @@ function start(text){
 }
 form.onsubmit=e=>{
   e.preventDefault();
+  if(round)return;
   const text=prompt.value.trim();if(!text){prompt.focus();return}
   if(busy){prompt.blur();chat();toast('Wait for the answer or press Stop to ask another question.');return}
   prompt.blur();hidePanel();start(text);
@@ -208,6 +216,10 @@ function showHelp(){
     $('route').appendChild(row);
   });
   $('modelInfo').textContent=replies?'SmolLM2 answers on this device. The first AI question downloads about 390 MB from Hugging Face. Replies can be inaccurate. The Station guide gives directions and explains game terms.':'Explore mode · Your prompts become trails and books. AI replies are off.';
+  const seen=skylands.filter(a=>a.visited);
+  const row=document.createElement('div');
+  row.textContent='◇  Sky islands · '+seen.length+' / '+skylands.length+' found';
+  $('route').appendChild(row);
   help.showModal();
 }
 $('help').onclick=showHelp;
@@ -240,11 +252,87 @@ function home(){
   note();note(7,.1);
 }
 $('home').onclick=home;
+function arrive(p,node=-1){
+  clearControls();m.reset();yaw=pitch=0;follow=1;boostView=0;moved=true;manualView=false;
+  m.x=p.x;m.z=p.z;m.y=m.base=p.y;m.node=node;
+  player.rotation.y=m.face=Math.PI;
+  score();
+}
+function startDefense(){
+  prompt.blur();document.activeElement.blur();
+  round=new Defense(lastAnswer);
+  arrive(circuit[1],1);
+  document.body.classList.add('defending');
+  $('defend').setAttribute('aria-pressed',true);
+  $('defend').title='Leave defense (G)';
+  $('defend').lastElementChild.textContent='Leave';
+  $('mission').hidden=false;
+  $('question').textContent=round.exchange.prompt;
+  $('notice').hidden=true;
+  updateDefense(0);note(0);note(7,.12);
+}
+function toggleDefense(){
+  if(ride.active||help.open)return;
+  if(!round){startDefense();return;}
+  round=undefined;manualView=false;
+  $('defend').setAttribute('aria-pressed',false);
+  $('defend').title='Defend the signal (G)';
+  $('defend').lastElementChild.textContent='Defend';
+  $('mission').hidden=true;$('notice').hidden=true;
+  document.body.classList.remove('defending');
+  library.setSignal(null);
+  document.activeElement.blur();
+}
+$('defend').onclick=toggleDefense;
+$('again').onclick=startDefense;
+$('rally').onclick=()=>{
+  document.activeElement.blur();
+  if(round.done)arrive({x:16,y:6,z:-52.2});
+  else arrive(circuit[round.from],round.from);
+};
+const lessons=[
+  'Tap jump to follow the drone. Land on its pad to stop it.',
+  'A token can be a whole word, part of a word or punctuation.',
+  'Each new token joins the context used to predict the next one.',
+  'Attention lets the model combine information from earlier tokens.',
+  'The KV cache saves earlier keys and values for reuse.',
+  'Real neurons transform numbers. The glowing pads are game controls.'
+];
+function updateDefense(dt){
+  const event=round.tick(dt,m.air?-1:m.node);
+  if(event==='block'){note(-7);note(-12,.15);}
+  else if(event==='complete')melody();
+  else if(event){note(7);note(12,.1);}
+  const {state,count,blocked,done,exchange,target,saved}=round;
+  const set=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text;};
+  set('objective',done?'Delivered to Crown Terrace':blocked?'Blocked · Land on the red pad':m.node===target?'Hold this pad':'Intercept the OpenAI drone');
+  set('online',done?saved+' defended':(blocked?'11':'12')+' / 12 online');
+  const card=$('mission');
+  if(card.dataset.state!==state)card.dataset.state=state;
+  const sent=100*count/exchange.tokens.length+'%';
+  if(card.style.getPropertyValue('--sent')!==sent)card.style.setProperty('--sent',sent);
+  const transcript=$('transcript');
+  if(transcript.textContent!==(round.text||'…')){
+    const prior=exchange.tokens[count-2]||'';
+    const latest=document.createElement('b');
+    latest.textContent=round.text.slice(prior.length)||'…';
+    transcript.replaceChildren(prior,latest);
+    transcript.scrollTop=done?0:transcript.scrollHeight;
+  }
+  const origin=exchange===example?'SmolLM2 example':'Your SmolLM2 replay';
+  set('lesson',origin+' · '+(done?'Each highlighted piece came from the model.':lessons[Math.min(saved,lessons.length-1)]));
+  const far=!m.air&&m.node<0&&padAt(m.x,m.z)===undefined;
+  $('rally').hidden=done?m.z< -51&&abs(m.x-16)<3.3:!far;
+  set('rally',done?'See castle':'Back to pads');
+  $('again').hidden=!done;
+  library.setSignal(round.text,state);
+}
 function readBook(saved){
   if(saved===entry&&busy){chat();return}
   panel('Memory Grove',saved.prompt+(saved.reply?'\n\n'+saved.source+'\n'+saved.reply:''),'info');
 }
 function use(){
+  if(round)return;
   if(interaction==='claude'){
     panel('Princess Claude',activePrompt?'Take the first left. Jump from the glowing circle to light up Neuron City, or keep walking to catch your books in Memory Grove.':'Send me a question. Once the words fly through the gate, chase them down the railway. Look for two hidden keepsakes along the way.','info');
     talkUntil=time+6;note(12);note(14,.17);
@@ -269,7 +357,12 @@ function use(){
 $('talk').onclick=use;
 function jump(){
   if(help.open||ride.active)return;
-  const {dx,dz}=direction();
+  let {dx,dz}=direction();
+  if(round&&!round.done&&hypot(dx,dz)<.18){
+    if(m.node===round.target)return;
+    const aim=defenseAim(m,round.target);
+    if(aim)({dx,dz}=aim);
+  }
   if(m.jump(dx,dz)){
     if(m.flight){
       moved=true;
@@ -291,7 +384,8 @@ window.addEventListener('keydown',e=>{
   if(e.key==='Escape'){if(view)$('minimize').click();else yaw=pitch=0;return}
   if(['Enter','Space'].includes(e.code)&&e.target.tagName==='BUTTON')return;
   if(e.repeat||ride.active&&!['KeyR','KeyH'].includes(e.code))return;
-  if(e.code==='Enter'){prompt.focus();e.preventDefault()}
+  if(e.code==='KeyG')toggleDefense();
+  if(e.code==='Enter'&&!round){prompt.focus();e.preventDefault();}
   if(e.code==='Space'){controls.add(e.code);jump();e.preventDefault()}
   if(e.code==='KeyE')use();
   if(e.code==='KeyH')showHelp();
@@ -326,18 +420,25 @@ canvas.onpointerdown=e=>{
 };
 canvas.onpointermove=e=>{
   if(ride.active||!canvas.hasPointerCapture(e.pointerId))return;
+  manualView=true;
   yaw-=(e.clientX-drag[0])*.005;
   pitch=clamp(pitch+(e.clientY-drag[1])*.004,-.78,.16);
   drag=[e.clientX,e.clientY];
 };
 function updateLocation(){
+  const turf=!m.jet&&!m.flight&&skyFloor(m.x,m.z,m.y+.03);
+  const skyland=turf&&abs(turf.y-m.base)<.03?turf.island:null;
   const island=islands.find(a=>hypot(m.x-a.x,m.z-a.z)<4.6&&abs(m.y-a.y)<1.5);
   const castle=m.z<-51.8&&m.z> -56.05&&abs(m.x-16)<3.3&&abs(m.y-6)<1.5;
   const pad=!m.air&&padAt(m.x,m.z)!==undefined;
   if(pad&&!nearPad)toast('Neuron City · '+(matchMedia('(pointer:coarse)').matches?'Tap jump':'Press Space')+' to ride a signal',2400);
   nearPad=pad;
-  const place=m.jet?'In flight':m.node>=0||m.flight?'Neuron City':island?.name??(castle?'Crown Terrace':m.z<-4.5?'Token Express':'Token Station');
+  const place=m.jet?'In flight':m.node>=0||m.flight?'Neuron City':skyland?.name??island?.name??(castle?'Crown Terrace':m.z<-4.5?'Token Express':'Token Station');
   if($('location').textContent!==place)$('location').textContent=place;
+  if(!m.air&&skyland&&!skyland.visited){
+    skyland.visited=true;note(4);note(9,.1);
+    toast(skyland.name+' discovered');
+  }
   if(!m.air&&island&&!island.collected&&hypot(m.x-island.x,m.z-island.z)<1.4){
     island.collected=true;melody();toast(island===islands[0]?'Memory Grove · Found the book of context':'Lens Lookout · Found the attention lens');
   }
@@ -362,7 +463,7 @@ function direction(){
 }
 function move(dt){
   let {across,forward,dx,dz}=direction();
-  if(m.node<0&&!m.air&&abs(across)<.04&&abs(forward)>.1&&abs(yaw)<.02&&m.z> -56.1&&m.z<=(forward>0?1.5:-4.1)){
+  if(m.node<0&&!m.air&&abs(m.y-track(-m.z).y)<.24&&abs(across)<.04&&abs(forward)>.1&&abs(yaw)<.02&&m.z> -56.1&&m.z<=(forward>0?1.5:-4.1)){
     const target=track(-m.z+Math.sign(forward)*1.9);
     if(abs(m.x-target.x)<(m.z>-4?3.1:2.7)){
       dx=clamp((target.x-m.x)*.58,-.72,.72)*abs(forward);
@@ -420,6 +521,11 @@ function move(dt){
 }
 let follow=0,boostView=0,flightHint=false;
 function orbit(dt,view=camera){
+  if(round&&!round.done&&!manualView&&m.node>=0&&m.node!==round.target&&!m.air){
+    const goal=circuit[round.target];
+    const turn=Math.atan2(m.x-goal.x,m.z-goal.z)-yaw;
+    yaw+=Math.atan2(sin(turn),cos(turn))*(1-Math.exp(-4*dt));
+  }
   follow+=((moved?1:0)-follow)*(1-Math.exp(-4*dt));
   boostView+=((m.jet?1:0)-boostView)*(1-Math.exp(-6*dt));
   const elevation=1.58+follow*1.39+boostView*1.45;
@@ -427,7 +533,7 @@ function orbit(dt,view=camera){
   const offset=.62*(1-follow)+(camera.aspect<1?.56:0);
   const range=distance*cos(pitch);
   // Cut away roofs and passing train cars between the trailing camera and courier.
-  const down=.26*follow-.012-pitch+.31*boostView;
+  const down=.26*follow-.012-pitch+.31*boostView+(round ? .14*follow*(1-boostView) : 0);
   const bottomRay=sin(down)+cos(down)*Math.tan(camera.fov*Math.PI/360);
   const near=min(distance-1.77,.95*(elevation-distance*sin(pitch))/max(.05,bottomRay));
   if(view.near!==near){view.near=near;view.updateProjectionMatrix();}
@@ -459,17 +565,26 @@ function frame(now){
       else animate(time,dt,0,true,false,false,true);
     }
     if(!ride.active){
-      move(dt);orbit(dt);
+      move(dt);
+      if(round&&!m.fallen)updateDefense(dt);
+      orbit(dt);
       if(m.fallen)beginReturn();
     }
   }
-  const courier=help.open||ride.active?undefined:m;
+  const courier=help.open||ride.active||round?undefined:m;
   const pickup=library.update(time,courier);
   if(pickup){
     melody();readBook(pickup);toast('Book caught · Read it again in Memory Grove');
   }
-  const activity=busy?1:clamp(pulseUntil-time,0,1);
-  webTick(time,activity);neuronTick(time,visited,activity);
+  const activity=round?(round.blocked?0:1):busy?1:clamp(pulseUntil-time,0,1);
+  const target=patrol(time,help.open?0:dt,round);
+  $('target').hidden=!target;
+  if(target){
+    target.project(camera);
+    $('target').style.left=clamp((1+target.x)*innerWidth/2,50,innerWidth-50)+'px';
+    $('target').style.top=clamp((1-target.y)*innerHeight/2,75,innerHeight-160)+'px';
+  }
+  webTick(time,activity);neuronTick(time,visited,activity,round);
   gateTick(time);skyTick(time);islandTick(time);
   words.update(time,courier,camera,(n,total)=>{
     collected=n;score();note([0,2,4,7,9,12,14,16][n-1]);

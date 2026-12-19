@@ -10,6 +10,14 @@ In Memory Grove, use a floating book’s shadow to line up a jump. Catching a bo
 
 Jump off a ledge for an automatic boost. Hold jump to rise, steer with the movement controls and release to descend. The jetpack has 3.6 seconds of thrust and recharges faster on the ground. An empty pack must recover to 20% before it can fire again. If you fall into the clouds, you become a white signal in the teal pipes and ride back to Token Station. Your trail, conversation, books and lit neurons stay with you.
 
+Explore 27 floating islands, including the pink trees, waterfall gardens and miniature castles. Aim for the green tiles, release thrust above them and use your shadow to line up the landing. The flight ceiling is 12 units above each launch point. Rest on intermediate islands to reach higher ones. Open Help to check your discovery count.
+
+## Defend the signal
+
+Select the shield or press **G** to enter Neuron City. An OpenAI drone threatens one pad at a time. Land on the amber pad to intercept it. If the pad turns red, the white pulses and the message at Crown Terrace freeze until you land there. Tap jump without steering to follow the shortest sequence of linked pads. You can also fly freely. Select **See castle** after delivery to read the sign or **Leave** to resume exploring.
+
+The round replays the latest completed SmolLM2 answer. With no model answer yet, a recorded SmolLM2 example about computer bits works offline. The highlighted text advances at visible output-token boundaries, grouping partial characters until they decode. A language model uses earlier tokens when predicting the next one. The twelve pads and interruptions are game mechanics. Pausing the replay leaves model inference, conversation history and books untouched.
+
 ## Play locally
 
 With Node.js 22 or later and Python 3 installed, run
@@ -28,6 +36,7 @@ Open http://127.0.0.1:3000 in a WebGL 2 browser. `npm run build` generates a sta
 | Look around | Drag |
 | Jump or follow a neuron link | Tap Space or the jump button |
 | Fly | Hold Space or the jump button, release to descend |
+| Start or leave signal defense | G or the shield button |
 | Talk or inspect | E or the nearby action button |
 | Write a prompt | Enter or select the prompt bar |
 | Return to station | R or the home icon |
