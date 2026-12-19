@@ -1,0 +1,322 @@
+import {archive} from './archive.js';
+import {paving,lightPass} from "./lighting.js";
+import * as T from 'three';
+import {effects} from './art.js';
+import {platform} from './platform.js';
+import {portal} from './portal.js';
+import {createStation} from './station.js';
+import {createSky} from './sky.js';
+import {createCharacters} from './characters.js';
+import {createIslands,islands} from './islands.js';
+import {tokens} from './tokens.js';
+import {princess as npc,track} from './route.js';
+import {Motion} from './movement.js';
+import {ask,cancel} from './model.js';
+
+const $=id=>document.getElementById(id);
+const canvas=$('world'),prompt=$('prompt'),form=prompt.form,help=document.querySelector('dialog');
+const {sin,cos,min,max,abs,hypot}=Math, clamp=T.MathUtils.clamp;
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(52,1,.06,350);
+if(!canvas.getContext('webgl2',{antialias:true,alpha:false})){
+  $('loading').textContent='This station needs WebGL 2. Try enabling hardware acceleration in your browser.';
+  throw Error('WebGL 2 unavailable');
+}
+const renderer=new T.WebGLRenderer({canvas,antialias:true});
+renderer.setClearColor(0x162056);
+function resize(){
+  camera.aspect=innerWidth/innerHeight;
+  camera.fov=clamp(54+16*(1.72-camera.aspect),54,72);
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(min(devicePixelRatio,1.65,Math.sqrt(2800000/(innerWidth*innerHeight))));
+  renderer.setSize(innerWidth,innerHeight,false);
+}
+resize();window.addEventListener('resize',resize);
+scene.fog=new T.FogExp2(0x6686eb,.009);
+scene.add(new T.HemisphereLight(0xfff0ff,0xe99a84,1.18));
+const sun=new T.DirectionalLight(0xffdab2,1.82);sun.position.set(6,9,3);scene.add(sun);
+const rim=new T.DirectionalLight(0x99c6ff,1.53);rim.position.set(-2,4,-7);scene.add(rim);
+function light(x,y,z,color,power,distance){
+  const l=new T.PointLight(color,power,distance,1.55);l.position.set(x,y,z);scene.add(l);
+}
+light(1.6,2,-3.6,0x05dfff,26,8);light(-3.9,2.1,.6,0xff8524,16,6);light(4.68,2.25,.54,0xffbc65,8,5);
+const fx=effects(scene);
+const skyTick=createSky(scene,fx),gateTick=portal(scene,fx),islandTick=createIslands(scene,fx);
+const library=archive(scene,fx);
+createStation(scene,fx);platform(scene,fx);fx.flush();
+paving(scene);
+const render=matchMedia("(pointer:coarse)").matches?renderer.render.bind(renderer):lightPass(renderer);
+const {player,princess,animate}=createCharacters();
+scene.add(player,princess);princess.position.set(npc.x,0,npc.z);princess.rotation.y=-.56;
+const shadow=fx.shadow(0,0,1.42,.95,.9);
+const m=new Motion(islands), words=tokens(scene,fx);
+player.rotation.y=m.face;
+words.spawn(prompt.value);
+
+let time=0, yaw=0, pitch=0, moved=false, sound=true, audio,controls=new Set(),ahead=0,side=0;
+let entry;
+let pending='',mode='',status='',busy=false,turns=[],live='',job=0,view='',interaction='',talkUntil=0;
+let activePrompt='',collected=0,toastTimer=0,visitedCastle=false;
+function note(n=0,delay=0,duration=.42){
+  if(!sound||!window.AudioContext)return;
+  audio??=new AudioContext();
+  if(audio.state==='suspended')audio.resume();
+  const start=audio.currentTime+delay;
+  const osc=audio.createOscillator(),out=audio.createGain();
+  osc.frequency.value=330*2**(n/12);
+  out.gain.setValueAtTime(0,start);out.gain.linearRampToValueAtTime(.097,start+.018);
+  out.gain.exponentialRampToValueAtTime(.0001,start+duration);
+  osc.connect(out).connect(audio.destination);osc.start(start);osc.stop(start+duration);
+}
+function melody(){[0,4,7,12].forEach((n,i)=>note(n,.095*i,.75))}
+function toast(message,ms=3400){
+  clearTimeout(toastTimer);$('notice').textContent=message;$('notice').hidden=false;
+  toastTimer=setTimeout(()=>$('notice').hidden=true,ms);
+}
+function hidePanel(){
+  view='';$('panel').hidden=true;$('peek').hidden=!status;
+  $('peek').textContent=status;
+}
+function panel(title,body,kind){
+  view=kind;$('panel').hidden=false;$('peek').hidden=true;$('choices').hidden=kind!=='mode';
+  $('stop').hidden=kind!=='chat'||!busy;$('speaker').textContent=title;$('messages').textContent=body;
+}
+function chat(){
+  panel(status,'','chat');
+  const log=$('messages');
+  for(const msg of turns.concat(live?[{role:'assistant',content:live}]:[])){
+    const row=document.createElement('div');
+    row.textContent=msg.content;row.className=msg.role==='user'?'question':'answer';log.appendChild(row);
+  }
+  log.scrollTop=log.scrollHeight;
+}
+function progress(msg){
+  status=msg;$('peek').textContent=status;
+  if(view==='chat')chat();else if(!view)$('peek').hidden=false;
+}
+function settings(){
+  panel('Talk to the station','SmolLM2 runs on this device. The first download from Hugging Face is about 390 MB. Prompts stay in this tab. You can also explore and collect words without AI replies.','mode');
+}
+function halt(){
+  if(!busy)return;
+  job++;busy=false;cancel();turns.pop();live='';progress('Generation stopped');
+}
+async function request(text){
+  halt();
+  const id=++job;
+  busy=true;
+  const prior=turns.slice(-6);
+  turns.push({role:'user',content:text});
+  live='';progress('Starting SmolLM2…');
+  try{
+    const answer=await ask(text,prior,progress,str=>{live=str;if(view==='chat')chat()});
+    if(id!==job)return;
+    entry.reply=answer;
+    busy=false;live='';turns.push({role:'assistant',content:answer});
+    if(turns.length>30)turns.splice(0,2);
+    progress('SmolLM2 · Reply ready'); note(7);note(12,.15);
+    if(!view&&!controls.size&&!ahead&&!side)chat();
+  }catch(err){
+    if(id!==job)return;
+    busy=false;live='';turns.pop();progress('Model unavailable');
+    panel('Model unavailable',err.message+' You can still explore. Send another prompt to try again.','info');
+  }
+}
+function score(){
+  $('score').hidden=!activePrompt;
+  $('score').textContent=collected===words.count()?'✦  All words found':'Words  '+collected+' / '+words.count();
+}
+function start(text){
+  entry={prompt:text};
+  activePrompt=text;pending='';prompt.value='';prompt.placeholder='Ask a follow-up…';
+  words.spawn(text);words.launch(time);collected=0;score();melody();
+  toast(m.z<-4.5?'A new trail is on the rails. Return home to follow it.':'Follow the glowing words through the gate');
+}
+form.onsubmit=e=>{
+  e.preventDefault();
+  const text=prompt.value.trim();if(!text){prompt.focus();return}
+  if(view==='mode'){toast('Choose a mode before sending the next prompt.');prompt.blur();return}
+  if(busy){prompt.blur();toast('A reply is in progress. Open the chat to stop it.');return}
+  prompt.blur();hidePanel();start(text);
+  if(!mode){pending=text;settings()}
+  else if(mode==='ai')request(text);
+};
+$('explore').onclick=()=>{
+  halt();mode='explore';cancel();pending='';status='';hidePanel();
+  toast('Explore mode · Turn on replies in the help menu');
+};
+$('download').onclick=()=>{
+  mode='ai';hidePanel();
+  if(pending){request(pending);pending=''}
+  else toast('Send a prompt to start the model');
+};
+$('stop').onclick=halt;
+$('peek').onclick=chat;
+$('minimize').onclick=()=>{if(view==='mode'&&!mode)mode='explore';hidePanel()};
+prompt.onfocus=()=>{clearControls();if(!activePrompt)prompt.select()};
+prompt.oninput=()=>{if(!activePrompt)words.spawn(prompt.value.trim())};
+$('sound').onclick=()=>{
+  sound=!sound;$('sound').setAttribute('aria-pressed',sound);
+  $('waves').setAttribute('d',sound?'M16 9q3 3 0 6M19 6q6 6 0 12':'M17 9l5 6M22 9l-5 6');note(4);
+};
+function showHelp(){
+  clearControls();
+  $('route').replaceChildren();
+  [...islands,{name:'Crown Terrace',collected:visitedCastle}].forEach((a,i)=>{
+    const row=document.createElement('div');
+    row.textContent=(a.collected?'✓  ':'◇  ')+a.name+' · '+['first left','second right','end of the line'][i];
+    $('route').appendChild(row);
+  });
+  $('modelInfo').textContent=mode==='ai'?'SmolLM2 · Local replies can be inaccurate. The last three exchanges provide context.':'Explore at your own pace. Turn on local AI for answers as you walk.';
+  help.showModal();
+}
+$('help').onclick=showHelp;
+$('resume').onclick=$('close').onclick=()=>help.close();
+$('change').onclick=()=>{help.close();settings()};
+function home(){
+  m.reset();yaw=pitch=0;moved=false;player.rotation.y=m.face;
+  if(view!=='mode')hidePanel();
+  follow=0;
+  note();note(7,.1);
+}
+$('home').onclick=home;
+function use(){
+  if(interaction==='claude'){
+    panel('Princess Claude',activePrompt?'Your words are waiting on the rails. Take the first left for Memory Grove, or follow the next branch to the telescope. I’ll keep your station open.':'Send me a question. Once the words fly through the gate, chase them down the railway. Look for two hidden keepsakes along the way.','info');
+    talkUntil=time+6;note(12);note(14,.17);
+  }else if(interaction==='keys'){
+    prompt.focus();note(2);
+  }else if(interaction==='books'){
+    panel('Memory Grove','', 'books');
+    for(const saved of library.memories){
+      const card=document.createElement('button');
+      card.textContent=saved.prompt;
+      card.onclick=()=>{
+        panel('Memory Grove',saved.prompt+(saved.reply?'\n\n'+saved.reply:''),'info');
+        prompt.value=saved.prompt;
+      };
+      $('messages').appendChild(card);
+    }
+  }else if(interaction==='idea'){
+    prompt.value=m.z< -40?'Tell me a story about a castle in the clouds.':m.z<-20?'What would the sky look like from Mars?':'How does a language model remember a conversation?';
+    prompt.focus();prompt.select();
+  }
+}
+$('talk').onclick=use;
+function jump(){if(m.jump())note(-9,0,.23)}
+function clearControls(){
+  controls.clear();side=ahead=0;$('joystick').firstElementChild.style.transform='';
+}
+window.addEventListener('blur',clearControls);
+window.addEventListener('keydown',e=>{
+  if(help.open||e.isComposing||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.target===prompt){if(e.key==='Escape')prompt.blur();return}
+  if(e.key==='Escape'){if(view)$('minimize').click();else yaw=pitch=0;return}
+  if(['Enter','Space'].includes(e.code)&&e.target.tagName==='BUTTON')return;
+  if(e.repeat)return;
+  if(e.code==='Enter'){prompt.focus();e.preventDefault()}
+  if(e.code==='Space'){jump();e.preventDefault()}
+  if(e.code==='KeyE'&&view!=='mode')use();
+  if(e.code==='KeyH')showHelp();
+  if(e.code==='KeyR')home();
+  if(e.code.startsWith('Arrow')||/^Key[WASD]$/.test(e.code)){document.activeElement.blur();controls.add(e.code)}
+});
+window.addEventListener('keyup',e=>controls.delete(e.code));
+const joy=$('joystick');
+function stick(e){
+  const r=joy.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2;
+  const d=max(hypot(dx,dy),r.width*.32);
+  side=dx/d;ahead=-dy/d;
+  joy.firstElementChild.style.transform='translate('+side*27+'px,'+(-ahead*27)+'px)';
+}
+joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);stick(e)};
+joy.onpointermove=e=>{if(joy.hasPointerCapture(e.pointerId))stick(e)};
+joy.onlostpointercapture=clearControls;$('jump').onpointerdown=jump;
+let drag;
+canvas.onpointerdown=e=>{
+  prompt.blur();drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);
+};
+canvas.onpointermove=e=>{
+  if(!canvas.hasPointerCapture(e.pointerId))return;
+  yaw-=(e.clientX-drag[0])*.005;
+  pitch=clamp(pitch+(e.clientY-drag[1])*.004,-.78,.16);
+  drag=[e.clientX,e.clientY];
+};
+function updateLocation(){
+  const island=islands.find(a=>hypot(m.x-a.x,m.z-a.z)<4.6);
+  const castle=m.z<-51.8;
+  const place=island?.name??(castle?'Crown Terrace':m.z<-4.5?'Token Express':'Token Station');
+  if($('location').textContent!==place)$('location').textContent=place;
+  if(island&&!island.collected&&hypot(m.x-island.x,m.z-island.z)<1.4){
+    island.collected=true;melody();toast(island===islands[0]?'Memory Grove · Found the book of context':'Lens Lookout · Found the attention lens');
+  }
+  if(castle&&!visitedCastle){
+    visitedCastle=true;melody();toast('Crown Terrace · You reached the end of the line');
+  }
+  const next=hypot(m.x-npc.x,m.z-npc.z)<2.62?'claude':hypot(m.x+3.57,m.z-.36)<2.24?'keys':island===islands[0]&&library.memories.length?'books':island||castle?'idea':'';
+  if(next!==interaction){
+    interaction=next;
+    $('talk').textContent=(matchMedia('(pointer:coarse)').matches?'':'E  ·  ')+({claude:'Talk to Claude',keys:'Write a prompt',books:'Read your books',idea:'Try a local question'})[next];
+  }
+  $('talk').hidden=!interaction||!!view;
+  $('home').hidden=!moved&&!yaw&&!pitch;
+}
+const pressed=(a,b)=>Number(controls.has(a)||controls.has(b));
+function move(dt){
+  let forward=ahead+pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown');
+  let across=side+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft');
+  const size=max(hypot(forward,across),1);
+  forward/=size;across/=size;
+  let dx=across*cos(yaw)-forward*sin(yaw),dz=-across*sin(yaw)-forward*cos(yaw);
+  if(abs(across)<.04&&abs(forward)>.1&&abs(yaw)<.02&&m.z> -56.1&&m.z<=(forward>0?1.5:-4.1)){
+    const target=track(-m.z+Math.sign(forward)*1.9);
+    if(abs(m.x-target.x)<(m.z>-4?3.1:2.7)){
+      dx=clamp((target.x-m.x)*.58,-.72,.72)*abs(forward);
+      dz=-Math.sign(forward)*Math.sqrt(max(0,forward*forward-dx*dx));
+    }
+  }
+  m.move(dx,dz,dt);
+  if(m.speed>.04){
+    moved=true;
+    if(view==='chat'||view==='books'||(view==='info'&&!interaction))hidePanel();
+  }
+  player.position.set(m.x,m.y,m.z);
+  document.body.classList.toggle('travelling',moved);
+  const a=m.face-player.rotation.y;
+  player.rotation.y+=Math.atan2(sin(a),cos(a))*(1-Math.exp(-16*dt));
+  shadow.position.set(m.x,m.base+.025,m.z);shadow.material.opacity=.88-.42*(m.y-m.base);
+  animate(time,dt,m.speed,m.air,time<talkUntil);
+  updateLocation();
+}
+let follow=0;
+function orbit(dt){
+  follow+=((moved?1:0)-follow)*(1-Math.exp(-4*dt));
+  const elevation=1.58+follow*1.39;
+  const distance=5.47+(camera.aspect<1?1.52:0);
+  const offset=.62*(1-follow)+(camera.aspect<1?.56:0);
+  const range=distance*cos(pitch);
+  // Cut away roofs and passing train cars between the trailing camera and courier.
+  const down=.26*follow-.012-pitch;
+  const bottomRay=sin(down)+cos(down)*Math.tan(camera.fov*Math.PI/360);
+  const near=min(distance-1.77,.95*(elevation-distance*sin(pitch))/max(.05,bottomRay));
+  if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix()}
+  const centerX=m.x+offset*cos(yaw),centerZ=m.z-offset*sin(yaw);
+  const x=centerX+sin(yaw)*range,z=centerZ+cos(yaw)*range;
+  const y=m.base+.34*(m.y-m.base)+elevation-distance*sin(pitch);
+  camera.position.set(x,y,z);
+  camera.rotation.set(.012-.26*follow+pitch,yaw,0,'YXZ');
+}
+let previous=performance.now();
+function frame(now){
+  const dt=min(.09,(now-previous)*.001);
+  previous=now;
+  if(!help.open){time+=dt;move(dt);orbit(dt)}
+  library.update(time);gateTick(time);skyTick(time);islandTick(time);
+  words.update(time,m,camera,(n,total)=>{
+    collected=n;score();note([0,2,4,7,9,12,14,16][n-1]);
+    if(n===total){library.add(entry);melody();toast('A book appeared in Memory Grove. Take the first branch to read it.',4800)}
+  });
+  render(scene,camera);
+  $('loading').hidden=true;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

@@ -1,1 +1,31 @@
 # inside-the-context-window
+
+Token Station is a 3D railway in a language model. Write a prompt, follow its words through the gate and take the side bridges to Memory Grove and Lens Lookout. The last six completed trails become books you can reopen in the grove. A new question starts another trail without resetting the world.
+
+## Play locally
+
+With Node.js 22 or later and Python 3 installed, run
+
+```sh
+npm ci
+npm test
+npm start
+```
+
+Open http://127.0.0.1:3000 in a WebGL 2 browser. `npm run build` generates a static site in `dist/`. Serve it over HTTPS or localhost so the model worker and browser cache are available. The build uses the browser runtime only. The project disables npm install scripts to skip native CUDA downloads.
+
+| Action | Controls |
+|---|---|
+| Move | WASD, arrow keys or touch stick |
+| Look around | Drag |
+| Jump | Space or touch jump button |
+| Talk or inspect | E or the nearby action button |
+| Write a prompt | Enter or select the prompt bar |
+| Return to station | R or the home icon |
+| Route and model settings | H or the question mark |
+
+## Local model
+
+Choose **Explore only** for the 3D world without inference. **Load model** starts an optional first download of about 390 MB including ONNX Runtime and [SmolLM2-360M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct). The browser requests model assets from Hugging Face. User text stays in this tab. Replies stream from a WebAssembly worker with the last three exchanges for context and a 128-token generation limit. The small model can be inaccurate. The visible tiles group words and punctuation for gameplay independently of the model tokenizer.
+
+Trails and chat last until the tab reloads. The game keeps the last 15 exchanges in the chat view. The browser can cache the model files between sessions. Loading can fail on devices with limited memory or networks that block Hugging Face. Explore mode still works.

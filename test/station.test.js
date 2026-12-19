@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parts,track,lanes,START} from '../src/route.js';
+import {Motion,floorAt} from '../src/movement.js';
+import {islands} from '../src/islands.js';
+import {ask,cancel} from '../src/model.js';
+
+test('prompt pieces preserve text and punctuation without unbounded geometry',()=>{
+  assert.deepEqual(parts('Why is the sky blue?'),['Why',' is',' the',' sky',' blue','?']);
+  for (const prompt of ['','🍂 🌕!','中文 محادثة','one two three '.repeat(20),'  a\t🐦 b?  ']) {
+    const tiles=parts(prompt);
+    assert.equal(tiles.join(''),prompt);
+    assert.ok(tiles.length<=8);
+  }
+});
+test('rails, pickups, side bridges and terrace all have a walkable floor',()=>{
+  for(let s=4.5;s<=55.9;s+=.025){
+    const p=track(s);
+    assert.ok(Math.abs(floorAt(p.x,p.z,islands)-p.y)<.3);
+  }
+  for(let i=1;i<=8;i++)for(const p of lanes(i))assert.equal(floorAt(p.x,p.z,islands),p.y);
+  for(const a of islands){
+    const start=track(-a.z);
+    for(let i=0;i<=100;i++)assert.ok(floorAt(start.x+(a.x-start.x)*i/100,a.z,islands)!==null);
+  }
+});
+test('no double jumps, tunneling through keyboard or walking off a bridge',()=>{
+  const m=new Motion(islands);
+  assert.equal(m.jump(),true);
+  assert.equal(m.jump(),undefined);
+  m.move(-1,0,1);
+  assert.ok(m.x>-2.45);
+  assert.equal(m.y,0);
+  Object.assign(m,track(10));
+  m.move(-1,0,1);
+  assert.ok(Math.abs(m.x-track(10).x)<=1.56);
+  m.reset();
+  assert.equal(m.z,START.z);
+});
+test('a local worker streams, keeps three turns, cancels and restarts',async t=>{
+  let instance;
+  class FakeWorker{
+    constructor(){instance=this}
+    postMessage(msg){this.input=msg}
+    terminate(){this.ended=true}
+    send(data){this.onmessage({data})}
+  }
+  const before=globalThis.Worker;
+  globalThis.Worker=FakeWorker;
+  t.after(()=>{cancel();globalThis.Worker=before});
+  const updates=[];
+  const result=ask('question',Array.from({length:10},(_,i)=>i),x=>updates.push(x),x=>updates.push(x));
+  assert.deepEqual(instance.input.history,[4,5,6,7,8,9]);
+  instance.send({status:'Loading'});instance.send({text:'start'});instance.send({answer:'done'});
+  assert.equal(await result,'done');assert.deepEqual(updates,['Loading','start']);
+  const old=instance;
+  const pending=ask('next');
+  cancel();assert.equal(old.ended,true);
+  await assert.rejects(pending,{name:'AbortError'});
+  const retry=ask('new');assert.notEqual(old,instance);
+  instance.send({error:'No connection'});
+  await assert.rejects(retry,/No connection/);
+});
