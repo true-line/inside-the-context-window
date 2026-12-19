@@ -533,7 +533,7 @@ function move(dt){
       const first=!visited.has(m.node);
       visited.add(m.node);
       note(2+circuit[m.node].layer,.02,.6);
-      if(first&&visited.size===exit-1){melody();toast(t('All 12 neurons lit · The whole network is firing'))}
+      if(first&&visited.size===exit-1){melody();toast(t('All 12 neurons lit · The whole network is firing'));}
       else if(m.node===2)toast(t('Choose a branch · Aim left or right and jump'),2200);
       else if(m.node===1)toast(t('Keep jumping to pass the signal onward'),1900);
     }else{
