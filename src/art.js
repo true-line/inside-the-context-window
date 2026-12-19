@@ -8,6 +8,21 @@ export function paint(w,h,draw){
   texture.colorSpace=T.SRGBColorSpace; texture.anisotropy=4;
   return texture;
 }
+// Repaint only the fixed signs that contain UI text, never player content.
+export function signTexture(w,h,draw){
+  const map=paint(w,h,draw);
+  const repaint=()=>{
+    const surface=map.image;
+    surface.width=w;
+    draw(surface.getContext('2d'),w,h);
+    map.needsUpdate=true;
+  };
+  if(typeof window!=='undefined'){
+    window.addEventListener('languagechange',repaint);
+    map.addEventListener('dispose',()=>window.removeEventListener('languagechange',repaint));
+  }
+  return map;
+}
 export function label(scene,x,y,z,w,h,texture,angle=0){
   const mesh=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false}));
   mesh.position.set(x,y,z); mesh.rotation.y=angle; scene.add(mesh);

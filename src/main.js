@@ -1,3 +1,6 @@
+import {version} from '../package.json';
+import {t} from './i18n.js';
+import {setupPreferences} from './preferences.js';
 import {createWeb} from './web.js';
 import {createNeurons} from './neurons.js';
 import {signalRide} from './return.js';
@@ -24,11 +27,15 @@ import {checkAccess,localModelEnabled} from './access.js';
 import {stationGuide} from './guide.js';
 
 const $=id=>document.getElementById(id);
-const canvas=$('world'),prompt=$('prompt'),form=prompt.form,help=document.querySelector('dialog');
+const canvas=$('world'),prompt=$('prompt'),form=prompt.form,help=$('helpPanel');
+const reduceMotion=setupPreferences();
+const sample='Why is the sky blue?';
+let sampleUntouched=prompt.value===sample;
+if(sampleUntouched)prompt.value=t(sample);
 const {sin,cos,min,max,abs,hypot}=Math, clamp=T.MathUtils.clamp;
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(52,1,.06,350);
 if(!canvas.getContext('webgl2',{antialias:true,alpha:false})){
-  $('loading').textContent='This station needs WebGL 2. Try enabling hardware acceleration in your browser.';
+  $('loading').textContent=t('This station needs WebGL 2. Try enabling hardware acceleration in your browser.');
   throw Error('WebGL 2 unavailable');
 }
 const renderer=new T.WebGLRenderer({canvas,antialias:true});
@@ -91,22 +98,24 @@ function toast(message,ms=3400){
 }
 function hidePanel(){
   view='';$('panel').hidden=true;$('peek').hidden=!status;
-  $('peek').textContent=status;
+  $('peek').textContent=t(status);
   $('replyMode').hidden=!localModel||!!status;
 }
 function panel(title,body,kind){
+  $('messages').setAttribute('aria-busy',String(kind==='chat'&&busy));
   view=kind;$('panel').hidden=false;$('panel').dataset.view=kind;
   $('peek').hidden=kind==='chat'||!status;$('replyMode').hidden=true;
   $('stop').hidden=kind!=='chat'||!busy;$('speaker').textContent=title;$('messages').textContent=body;
   $('retry').hidden=kind!=='chat'||busy||!!entry?.reply;
 }
 function chat(){
-  panel(status,'','chat');
+  panel(t(status),'','chat');
   const log=$('messages');
   function add(kind,text,source){
     const row=document.createElement('div');
     row.textContent=text;row.className=kind;
-    if(source)row.dataset.source=source;
+    row.dir='auto';
+    if(source)row.dataset.source=t(source);
     log.appendChild(row);
   }
   for(const turn of turns){
@@ -115,13 +124,13 @@ function chat(){
   }
   if(!entry.reply){
     add('question',entry.prompt);
-    add('answer',live);
+    add('answer',entry.error?t(entry.error)+' '+t('You can keep exploring.'):live);
   }
   log.scrollTop=log.scrollHeight;
 }
 function progress(msg){
-  status=msg;$('peek').textContent=status;
-  if(view==='chat')$('speaker').textContent=msg;
+  status=msg;$('peek').textContent=t(status);
+  if(view==='chat')$('speaker').textContent=t(msg);
   else $('peek').hidden=false;
 }
 function stream(text){
@@ -145,7 +154,7 @@ async function request(){
     {role:'user',content:turn.prompt},{role:'assistant',content:turn.reply}
   ]);
   const guide=stationGuide(entry.prompt,$('location').textContent);
-  live='';status=guide?'Station guide':'Starting SmolLM2…';chat();
+  entry.error='';live='';status=guide?'Station guide':'Starting SmolLM2…';chat();
   try{
     let tokens;
     const answer=guide??await ask(entry.prompt,prior,progress,stream,prefixes=>{tokens=prefixes;});
@@ -157,40 +166,44 @@ async function request(){
     progress(entry.source+' · Reply ready');note(7);note(12,.15);
   }catch(err){
     if(id!==job)return;
-    busy=false;live=err.message+' You can keep exploring.';progress('Model unavailable');
+    busy=false;entry.error=err.message;live='';progress('Model unavailable');
   }
   if(view==='chat')chat();
 }
 function score(){
   if(m.node>=0){
     $('score').hidden=false;
-    $('score').textContent='Stage '+circuit[m.node].layer+' / 10  ·  '+visited.size+' of '+(exit-1)+' lit';
+    $('score').textContent=t('Stage {stage} / 10  ·  {count} of {total} lit',{stage:circuit[m.node].layer,count:visited.size,total:exit-1});
     return;
   }
   $('score').hidden=!activePrompt;
-  $('score').textContent=collected===words.count()?'✦  All words found':'Words  '+collected+' / '+words.count();
+  $('score').textContent=collected===words.count()?t('✦  All words found'):t('Words  {count} / {total}',{count:collected,total:words.count()});
+}
+function getPlaceholder(){
+  return t(!activePrompt?'Ask a question…':replies?'Ask a follow-up…':'Start another word trail…');
 }
 function start(text){
+  sampleUntouched=false;
   pulseUntil=time+3;
   entry={prompt:text};
-  activePrompt=text;prompt.value='';prompt.placeholder=replies?'Ask a follow-up…':'Start another word trail…';
+  activePrompt=text;prompt.value='';prompt.placeholder=getPlaceholder();
   words.spawn(text);words.launch(time);collected=0;score();melody();
-  toast(m.z<-4.5?'A new trail is on the rails. Return home to follow it.':'Follow the glowing words through the gate');
+  toast(t(m.z<-4.5?'A new trail is on the rails. Return home to follow it.':'Follow the glowing words through the gate'));
 }
 form.onsubmit=e=>{
   e.preventDefault();
   if(crew?.directing){crew.submit();return;}
   if(round)return;
   const text=prompt.value.trim();if(!text){prompt.focus();return}
-  if(busy){prompt.blur();chat();toast('Wait for the answer or press Stop to ask another question.');return}
+  if(busy){prompt.blur();chat();toast(t('Wait for the answer or press Stop to ask another question.'));return}
   prompt.blur();hidePanel();start(text);
   if(replies)request();
 };
 function showMode(){
   $('replyMode').setAttribute('aria-checked',replies);
-  $('replyMode').textContent=replies?'AI replies on · 390 MB on first use':'Explore only · Turn on AI replies';
-  $('change').textContent=replies?'Turn off replies':'Turn on replies';
-  if(activePrompt)prompt.placeholder=replies?'Ask a follow-up…':'Start another word trail…';
+  $('replyMode').textContent=t(replies?'AI replies on · 390 MB on first use':'Explore only · Turn on AI replies');
+  $('change').textContent=t(replies?'Turn off replies':'Turn on replies');
+  if(!crew?.directing)prompt.placeholder=getPlaceholder();
 }
 function switchMode(){
   crew?.deselect();
@@ -207,29 +220,43 @@ $('minimize').onclick=hidePanel;
 prompt.onfocus=()=>{clearControls();if(!activePrompt&&!crew?.directing)prompt.select();};
 prompt.oninput=()=>{
   if(crew?.directing)crew.edit();
-  else if(!activePrompt)words.spawn(prompt.value.trim());
+  else{sampleUntouched=false;if(!activePrompt)words.spawn(prompt.value.trim());}
 };
 $('sound').onclick=()=>{
   sound=!sound;$('sound').setAttribute('aria-pressed',sound);
   $('waves').setAttribute('d',sound?'M16 9q3 3 0 6M19 6q6 6 0 12':'M17 9l5 6M22 9l-5 6');note(4);
 };
-function showHelp(){
-  clearControls();
+function helpContent(){
   $('route').replaceChildren();
   [...islands,{name:'Neuron City',collected:visited.size===exit-1},{name:'Crown Terrace',collected:visitedCastle}].forEach((a,i)=>{
     const row=document.createElement('div');
-    row.textContent=(a.collected?'✓  ':'◇  ')+a.name+' · '+['first left','second right','jump from the first bridge','end of the line'][i];
+    row.textContent=(a.collected?'✓  ':'◇  ')+a.name+' · '+t(['first left','second right','jump from the first bridge','end of the line'][i]);
     $('route').appendChild(row);
   });
-  $('modelInfo').textContent=replies?'SmolLM2 answers on this device. The first AI question downloads about 390 MB from Hugging Face. Replies can be inaccurate. The Station guide gives directions and explains game terms.':'Explore mode · Your prompts become trails and books. AI replies are off.';
+  $('modelInfo').textContent=t(replies?'SmolLM2 answers on this device. The first AI question downloads about 390 MB from Hugging Face. Replies can be inaccurate. The Station guide gives directions and explains game terms.':'Explore mode · Your prompts become trails and books. AI replies are off.');
   const seen=skylands.filter(a=>a.visited);
   const row=document.createElement('div');
-  row.textContent='◇  Sky islands · '+seen.length+' / '+skylands.length+' found';
+  row.textContent=t('◇  Sky islands · {seen} / {total} found',{seen:seen.length,total:skylands.length});
   $('route').appendChild(row);
+}
+function showHelp(){
+  clearControls();helpContent();
   help.showModal();
 }
 $('help').onclick=showHelp;
 $('resume').onclick=$('close').onclick=()=>help.close();
+const policies=$('policies');
+for(const label of document.querySelectorAll('.release'))label.textContent='v'+version;
+for(const button of document.querySelectorAll('[data-policy]')){
+  button.onclick=()=>{
+    const id=button.dataset.policy;
+    for(const section of policies.querySelectorAll('section'))section.hidden=section.id!==id;
+    policies.setAttribute('aria-labelledby',id+'Title');
+    policies.showModal();
+    policies.scrollTop=0;
+  };
+}
+$('closePolicy').onclick=()=>policies.close();
 $('change').hidden=!localModel;
 if(localModel)$('change').onclick=()=>{help.close();switchMode()};
 if(import.meta.sites){
@@ -238,9 +265,9 @@ if(import.meta.sites){
   check.onclick=async()=>{
     check.disabled=true;
     report.hidden=false;
-    report.textContent='Checking OpenAI access without sending a prompt…';
+    report.textContent=t('Checking OpenAI access without sending a prompt…');
     try{report.textContent=await checkAccess()}
-    catch{report.textContent='Could not reach the Site’s access check. Reload and try again.'}
+    catch{report.textContent=t('Could not reach the Site’s access check. Reload and try again.')}
     finally{check.disabled=false;report.scrollIntoView({block:'nearest'})}
   };
   if(new URLSearchParams(window.location.search).get('checkOpenAI')==='1'){
@@ -264,15 +291,20 @@ function arrive(p,node=-1){
   player.rotation.y=m.face=Math.PI;
   score();
 }
+function defenseLabel(){
+  const button=$('defend');
+  button.title=t(round?'Leave defense (G)':'Defend the signal (G)');
+  button.setAttribute('aria-label',t(round?'Leave defense (G)':'Defend the signal'));
+  button.lastElementChild.textContent=t(round?'Leave':'Defend');
+}
 function startDefense(){
   crew?.deselect();
-  prompt.blur();document.activeElement.blur();
+  canvas.focus({preventScroll:true});
   round=new Defense(lastAnswer);
   arrive(circuit[1],1);
   document.body.classList.add('defending');
   $('defend').setAttribute('aria-pressed',true);
-  $('defend').title='Leave defense (G)';
-  $('defend').lastElementChild.textContent='Leave';
+  defenseLabel();
   $('mission').hidden=false;
   $('question').textContent=round.exchange.prompt;
   $('notice').hidden=true;
@@ -283,12 +315,11 @@ function toggleDefense(){
   if(!round){startDefense();return;}
   round=undefined;manualView=false;
   $('defend').setAttribute('aria-pressed',false);
-  $('defend').title='Defend the signal (G)';
-  $('defend').lastElementChild.textContent='Defend';
+  defenseLabel();
   $('mission').hidden=true;$('notice').hidden=true;
   document.body.classList.remove('defending');
   library.setSignal(null);
-  document.activeElement.blur();
+  canvas.focus({preventScroll:true});
 }
 $('defend').onclick=toggleDefense;
 $('again').onclick=startDefense;
@@ -312,12 +343,15 @@ function updateDefense(dt){
   else if(event){note(7);note(12,.1);}
   const {state,count,blocked,done,exchange,target,saved}=round;
   const set=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text;};
-  set('objective',done?'Delivered to Crown Terrace':blocked?'Blocked · Land on the red pad':m.node===target?'Hold this pad':'Intercept the OpenAI drone');
-  set('online',done?saved+' defended':(blocked?'11':'12')+' / 12 online');
+  set('objective',t(done?'Delivered to Crown Terrace':blocked?'Blocked · Land on the red pad':m.node===target?'Hold this pad':'Intercept the OpenAI drone'));
+  set('online',done?t('{n} defended',{n:saved}):t('{n} / 12 online',{n:blocked?11:12}));
   const card=$('mission');
   if(card.dataset.state!==state)card.dataset.state=state;
   const sent=100*count/exchange.tokens.length+'%';
-  if(card.style.getPropertyValue('--sent')!==sent)card.style.setProperty('--sent',sent);
+  if(card.style.getPropertyValue('--sent')!==sent){
+    card.style.setProperty('--sent',sent);
+    $('meter').setAttribute('aria-valuenow',Math.round(100*count/exchange.tokens.length));
+  }
   const transcript=$('transcript');
   if(transcript.textContent!==(round.text||'…')){
     const prior=exchange.tokens[count-2]||'';
@@ -327,21 +361,21 @@ function updateDefense(dt){
     transcript.scrollTop=done?0:transcript.scrollHeight;
   }
   const origin=exchange===example?'SmolLM2 example':'Your SmolLM2 replay';
-  set('lesson',origin+' · '+(done?'Each highlighted piece came from the model.':lessons[Math.min(saved,lessons.length-1)]));
+  set('lesson',t(origin)+' · '+t(done?'Each highlighted piece came from the model.':lessons[Math.min(saved,lessons.length-1)]));
   const far=!m.air&&m.node<0&&padAt(m.x,m.z)===undefined;
   $('rally').hidden=done?m.z< -51&&abs(m.x-16)<3.3:!far;
-  set('rally',done?'See castle':'Back to pads');
+  set('rally',t(done?'See castle':'Back to pads'));
   $('again').hidden=!done;
   library.setSignal(round.text,state);
 }
 function readBook(saved){
   if(saved===entry&&busy){chat();return}
-  panel('Memory Grove',saved.prompt+(saved.reply?'\n\n'+saved.source+'\n'+saved.reply:''),'info');
+  panel('Memory Grove',saved.prompt+(saved.reply?'\n\n'+t(saved.source)+'\n'+saved.reply:''),'info');
 }
 function use(){
   if(round||crew?.directing)return;
   if(interaction==='claude'){
-    panel('Princess Claude',activePrompt?'Take the first left. Jump from the glowing circle to light up Neuron City, or keep walking to catch your books in Memory Grove.':'Send me a question. Once the words fly through the gate, chase them down the railway. Look for two hidden keepsakes along the way.','info');
+    panel(t('Princess Claude'),t(activePrompt?'Take the first left. Jump from the glowing circle to light up Neuron City, or keep walking to catch your books in Memory Grove.':'Send me a question. Once the words fly through the gate, chase them down the railway. Look for two hidden keepsakes along the way.'),'info');
     talkUntil=time+6;note(12);note(14,.17);
   }else if(interaction==='keys'){
     prompt.focus();note(2);
@@ -357,7 +391,8 @@ function use(){
       $('messages').appendChild(card);
     }
   }else if(interaction==='idea'){
-    prompt.value=m.z< -40?'Tell me a story about a castle in the clouds.':m.z<-20?'What would the sky look like from Mars?':'How does a language model remember a conversation?';
+    sampleUntouched=false;
+    prompt.value=t(m.z< -40?'Tell me a story about a castle in the clouds.':m.z<-20?'What would the sky look like from Mars?':'How does a language model remember a conversation?');
     prompt.focus();prompt.select();
   }
 }
@@ -386,19 +421,24 @@ function clearControls(){
 }
 window.addEventListener('blur',clearControls);
 window.addEventListener('keydown',e=>{
-  if(help.open||crew?.open||e.isComposing||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.defaultPrevented||help.open||crew?.open||e.isComposing||e.ctrlKey||e.altKey||e.metaKey)return;
   if(e.key==='Escape'&&crew?.directing){crew.deselect();return;}
-  if(e.target===prompt){if(e.key==='Escape')prompt.blur();return}
+  if(e.target===prompt){if(e.key==='Escape')canvas.focus({preventScroll:true});return}
   if(e.key==='Escape'){if(view)$('minimize').click();else yaw=pitch=0;return}
+  if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;
+  if(e.target.id==='messages'||e.target.id==='transcript')return;
   if(['Enter','Space'].includes(e.code)&&e.target.tagName==='BUTTON')return;
+  if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault();
   if(e.repeat||ride.active&&!['KeyR','KeyH'].includes(e.code))return;
+  if(e.code==='KeyC'){yaw=pitch=0;manualView=!!round;return;}
+  if(/^Key[IJKL]$/.test(e.code)){manualView=true;controls.add(e.code);return;}
   if(e.code==='KeyG')toggleDefense();
   if(e.code==='Enter'&&!round){prompt.focus();e.preventDefault();}
   if(e.code==='Space'){controls.add(e.code);jump();e.preventDefault()}
   if(e.code==='KeyE')use();
   if(e.code==='KeyH')showHelp();
   if(e.code==='KeyR')home();
-  if(e.code.startsWith('Arrow')||/^Key[WASD]$/.test(e.code)){document.activeElement.blur();controls.add(e.code)}
+  if(e.code.startsWith('Arrow')||/^Key[WASD]$/.test(e.code)){canvas.focus({preventScroll:true});controls.add(e.code)}
 });
 window.addEventListener('keyup',e=>controls.delete(e.code));
 const joy=$('joystick');
@@ -447,29 +487,30 @@ function updateLocation(){
   const island=islands.find(a=>hypot(m.x-a.x,m.z-a.z)<4.6&&abs(m.y-a.y)<1.5);
   const castle=m.z<-51.8&&m.z> -56.05&&abs(m.x-16)<3.3&&abs(m.y-6)<1.5;
   const pad=!m.air&&padAt(m.x,m.z)!==undefined;
-  if(pad&&!nearPad)toast('Neuron City · '+(matchMedia('(pointer:coarse)').matches?'Tap jump':'Press Space')+' to ride a signal',2400);
+  if(pad&&!nearPad)toast(t('Neuron City · '+(matchMedia('(pointer:coarse)').matches?'Tap jump':'Press Space')+' to ride a signal'),2400);
   nearPad=pad;
-  const place=m.jet?'In flight':m.node>=0||m.flight?'Neuron City':skyland?.name??island?.name??(castle?'Crown Terrace':m.z<-4.5?'Token Express':'Token Station');
+  const place=m.jet?t('In flight'):m.node>=0||m.flight?'Neuron City':skyland?.name??island?.name??(castle?'Crown Terrace':m.z<-4.5?'Token Express':'Token Station');
   if($('location').textContent!==place)$('location').textContent=place;
   if(!m.air&&skyland&&!skyland.visited){
     skyland.visited=true;note(4);note(9,.1);
-    toast(skyland.name+' discovered');
+    toast(t('{place} discovered',{place:skyland.name}));
   }
   if(!m.air&&island&&!island.collected&&hypot(m.x-island.x,m.z-island.z)<1.4){
-    island.collected=true;melody();toast(island===islands[0]?'Memory Grove · Found the book of context':'Lens Lookout · Found the attention lens');
+    island.collected=true;melody();toast(t(island===islands[0]?'Memory Grove · Found the book of context':'Lens Lookout · Found the attention lens'));
   }
   if(!m.air&&castle&&!visitedCastle){
-    visitedCastle=true;melody();toast('Crown Terrace · You reached the end of the line');
+    visitedCastle=true;melody();toast(t('Crown Terrace · You reached the end of the line'));
   }
   const next=m.air?'':hypot(m.x-npc.x,m.z-npc.z)<2.62?'claude':hypot(m.x+3.57,m.z-.36)<2.24?'keys':island===islands[0]&&library.memories.length?'books':island||castle?'idea':'';
   if(next!==interaction){
     interaction=next;
-    $('talk').textContent=(matchMedia('(pointer:coarse)').matches?'':'E  ·  ')+({claude:'Talk to Claude',keys:'Write a prompt',books:'Read your books',idea:'Try a local question'})[next];
+    const action={claude:'Talk to Claude',keys:'Write a prompt',books:'Read your books',idea:'Try a local question'}[next];
+    $('talk').textContent=action?(matchMedia('(pointer:coarse)').matches?'':'E  ·  ')+t(action):'';
   }
   $('talk').hidden=!interaction||(!!view&&view!=='chat');
   $('home').hidden=!moved&&!yaw&&!pitch;
 }
-const pressed=(a,b)=>Number(controls.has(a)||controls.has(b));
+const pressed=(a,b=a)=>Number(controls.has(a)||controls.has(b));
 function direction(){
   let forward=ahead+pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown');
   let across=side+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft');
@@ -478,6 +519,8 @@ function direction(){
   return {across,forward,dx:across*cos(yaw)-forward*sin(yaw),dz:-across*sin(yaw)-forward*cos(yaw)};
 }
 function move(dt){
+  yaw+=(pressed('KeyJ')-pressed('KeyL'))*dt*1.75;
+  pitch=clamp(pitch+(pressed('KeyI')-pressed('KeyK'))*dt,-.78,.16);
   let {across,forward,dx,dz}=direction();
   if(m.node<0&&!m.air&&abs(m.y-track(-m.z).y)<.24&&abs(across)<.04&&abs(forward)>.1&&abs(yaw)<.02&&m.z> -56.1&&m.z<=(forward>0?1.5:-4.1)){
     const target=track(-m.z+Math.sign(forward)*1.9);
@@ -492,7 +535,7 @@ function move(dt){
     moved=true;
     if(!flightHint){
       flightHint=true;
-      toast('Hold '+(matchMedia('(pointer:coarse)').matches?'jump':'Space')+' to rise · Release to descend',2300);
+      toast(t('Hold '+(matchMedia('(pointer:coarse)').matches?'jump':'Space')+' to rise · Release to descend'),2300);
     }
   }
   if(!thrust&&m.thrust)note(-14,0,.32);
@@ -503,12 +546,12 @@ function move(dt){
       const first=!visited.has(m.node);
       visited.add(m.node);
       note(2+circuit[m.node].layer,.02,.6);
-      if(first&&visited.size===exit-1){melody();toast('All 12 neurons lit · The whole network is firing')}
-      else if(m.node===2)toast('Choose a branch · Aim left or right and jump',2200);
-      else if(m.node===1)toast('Keep jumping to pass the signal onward',1900);
+      if(first&&visited.size===exit-1){melody();toast(t('All 12 neurons lit · The whole network is firing'));}
+      else if(m.node===2)toast(t('Choose a branch · Aim left or right and jump'),2200);
+      else if(m.node===1)toast(t('Keep jumping to pass the signal onward'),1900);
     }else{
       nearPad=true;
-      melody();toast('Signal delivered · Back on the railway');
+      melody();toast(t('Signal delivered · Back on the railway'));
     }
     score();
   }
@@ -531,19 +574,22 @@ function move(dt){
     const percent=Math.ceil(m.charge*100);
     power.style.setProperty('--power',percent+'%');
     power.dataset.state=m.empty?'empty':m.thrust?'burn':'idle';
-    power.lastElementChild.textContent=percent+'%';
+    if(power.lastElementChild.textContent!==percent+'%'){
+      power.lastElementChild.textContent=percent+'%';
+      power.setAttribute('aria-valuenow',percent);
+    }
   }
   updateLocation();
 }
 let follow=0,boostView=0,flightHint=false;
 function orbit(dt,view=camera){
-  if(round&&!round.done&&!manualView&&m.node>=0&&m.node!==round.target&&!m.air){
+  if(!reduceMotion.checked&&round&&!round.done&&!manualView&&m.node>=0&&m.node!==round.target&&!m.air){
     const goal=circuit[round.target];
     const turn=Math.atan2(m.x-goal.x,m.z-goal.z)-yaw;
     yaw+=Math.atan2(sin(turn),cos(turn))*(1-Math.exp(-4*dt));
   }
   follow+=((moved?1:0)-follow)*(1-Math.exp(-4*dt));
-  boostView+=((m.jet?1:0)-boostView)*(1-Math.exp(-6*dt));
+  boostView+=((m.jet&&!reduceMotion.checked?1:0)-boostView)*(1-Math.exp(-6*dt));
   const elevation=1.58+follow*1.39+boostView*1.45;
   const distance=5.47+(camera.aspect<1?1.52:0);
   const offset=.62*(1-follow)+(camera.aspect<1?.56:0);
@@ -561,10 +607,11 @@ function orbit(dt,view=camera){
   view.rotation.set(-down,yaw,0,'YXZ');
 }
 function beginReturn(){
+  if(reduceMotion.checked){home();toast(t('Back at Token Station'));return;}
   ride.start();resetPosition();prompt.blur();
   ride.update(0);
   document.body.classList.add('returning');
-  $('location').textContent='Signal return';
+  $('location').textContent=t('Signal return');
   $('notice').hidden=true;shadow.visible=false;
   pulseUntil=time+7;
   note(-12);note(-5,.12);note(0,.25);
@@ -576,6 +623,7 @@ function frame(now){
   const paused=help.open||crew?.open;
   if(!paused){
     time+=dt;
+    if(ride.active&&reduceMotion.checked)home();
     if(ride.active){
       orbit(0,ride.endCamera);
       if(ride.update(dt))home();
@@ -591,7 +639,7 @@ function frame(now){
   const courier=paused||ride.active||round?undefined:m;
   const pickup=library.update(time,courier);
   if(pickup){
-    melody();readBook(pickup);toast('Book caught · Read it again in Memory Grove');
+    melody();readBook(pickup);toast(t('Book caught · Read it again in Memory Grove'));
   }
   const activity=round?(round.blocked?0:1):busy?1:clamp(pulseUntil-time,0,1);
   const target=patrol(time,paused?0:dt,round);
@@ -605,7 +653,7 @@ function frame(now){
   gateTick(time);skyTick(time);islandTick(time);
   words.update(time,courier,camera,(n,total)=>{
     collected=n;score();note([0,2,4,7,9,12,14,16][n-1]);
-    if(n===total){library.add(entry);melody();toast('A book appeared in Memory Grove. Take the first branch to read it.',4800)}
+    if(n===total){library.add(entry);melody();toast(t('A book appeared in Memory Grove. Take the first branch to read it.'),4800)}
   });
   crew?.update(time,dt);
   render(scene,camera);
@@ -616,6 +664,21 @@ if(import.meta.sites){
   // Set the camera before the boarding dialog pauses movement.
   player.position.set(m.x,m.y,m.z);orbit(0);
   crew=createCrew({scene,camera,renderer,player,m,setRole,setTeam,clearControls,toast,localModel,
-    isRiding:()=>ride.active,inDefense:()=>!!round,isBusy:()=>busy});
+    getPlaceholder,isRiding:()=>ride.active,inDefense:()=>!!round,isBusy:()=>busy});
 }
 requestAnimationFrame(frame);
+
+window.addEventListener('languagechange',()=>{
+  if(sampleUntouched&&!crew?.directing){
+    prompt.value=t(sample);
+    words.spawn(prompt.value);
+  }
+  if(help.open)helpContent();
+  if(!$('report').hidden)$('report').hidden=true;
+  if(view==='chat')chat();
+  else if(view==='info'&&interaction==='claude')use();
+  showMode();score();defenseLabel();
+  $('peek').textContent=t(status);
+  $('notice').hidden=true;
+  interaction='';
+});

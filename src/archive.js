@@ -1,3 +1,4 @@
+import {t} from './i18n.js';
 import * as T from 'three';
 import {paint,label} from './art.js';
 import {islands} from './islands.js';
@@ -73,7 +74,7 @@ export function archive(scene,fx){
   const c=display.material.map.image.getContext('2d');
   let signal=null,status;
   function write(){
-    const text=memories[0]?.prompt??'Where will words take you?';
+    const text=memories[0]?.prompt??t('Where will words take you?');
     c.clearRect(0,0,1024,460);
     c.shadowBlur=0;
     c.fillStyle='#ffd586';c.font='bold 50px sans-serif';c.textAlign='center';
@@ -87,6 +88,10 @@ export function archive(scene,fx){
     display.material.map.needsUpdate=true;
   }
   write();
+  if(typeof window!=='undefined')window.addEventListener('languagechange',()=>{
+    if(signal===null)write();
+    else status=undefined;
+  });
   return {
     memories,
     setSignal(text,state='online'){
@@ -102,7 +107,7 @@ export function archive(scene,fx){
       c.font='bold 50px sans-serif';c.shadowBlur=0;c.fillStyle='#ffd586';
       c.fillText('CROWN TERRACE',280,88,460);
       c.fillStyle=c.shadowColor=color;c.shadowBlur=18;
-      c.fillText('●  '+message,782,88,380);
+      c.fillText('●  '+t(message),782,88,380);
       c.fillRect(44,121,936,4);
       c.font='bold 62px sans-serif';c.fillStyle='#efffff';c.shadowBlur=9;
       const lines=signalLines(c,text||'…');

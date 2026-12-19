@@ -1,6 +1,7 @@
+import {t} from './i18n.js';
 import * as T from 'three';
 import {track,slope,GATE,princess} from './route.js';
-import {rng,label,paint} from './art.js';
+import {rng,label,paint,signTexture} from './art.js';
 
 export function platform(scene,fx){
   const {block,soft,glow,shadow}=fx,rand=rng(134),pick=a=>a[Math.floor(rand()*a.length)];
@@ -77,9 +78,9 @@ export function platform(scene,fx){
   }));
   const sx=5.85,sz=-1.37;
   soft(sx,.79,sz,1.37,1.3,.24,brass,false,0,-.28);
-  label(scene,sx-.046,.79,sz+.15,1.28,1.2,paint(384,360,(c,w,h)=>{
+  label(scene,sx-.046,.79,sz+.15,1.28,1.2,signTexture(384,360,(c,w,h)=>{
     c.fillStyle='#392033';c.beginPath();c.roundRect(0,0,w,h,47);c.fill();
-    c.fillStyle='#ffe69c';c.textAlign='center';c.font='bold 69px sans-serif';c.fillText('Princess',192,190);c.fillText('Claude',192,274);
+    c.fillStyle='#ffe69c';c.textAlign='center';c.font='bold 69px sans-serif';c.fillText(t('Princess'),192,190,350);c.fillText('Claude',192,274);
     c.fillStyle='#ffbd3f';c.beginPath();c.moveTo(155,95);c.lineTo(140,40);c.lineTo(177,65);c.lineTo(192,32);c.lineTo(211,65);c.lineTo(244,40);c.lineTo(230,95);c.fill();
   }),-.28);
   shadow(sx,sz,2.6,1.6);shadow(princess.x,princess.z,3.47,2.52,.97);

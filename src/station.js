@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { paint as canvasTexture, rng } from './art.js'
+import { t } from './i18n.js'
+import { paint as canvasTexture, signTexture, rng } from './art.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -7,8 +8,8 @@ const brass = 0xeea341, bronze = 0xab5c2b, timber = 0x71402d, oak = 0xa75b31
 const night = 0x2a2132, ink = 0x191c35, bulb = 0xffeea3, honey = 0xffac33
 const stone = 0x96818a, slate = 0x55506a
 
-function paint(w, h, draw) {
-  return new T.MeshBasicMaterial({map: canvasTexture(w,h,draw), alphaTest: .18})
+function paint(w, h, draw, texture=canvasTexture) {
+  return new T.MeshBasicMaterial({map: texture(w,h,draw), alphaTest: .18})
 }
 
 function timetable(g, w, h) {
@@ -36,7 +37,7 @@ function timetable(g, w, h) {
   g.stroke()
   g.font = 'bold 92px sans-serif'
   g.fillStyle = '#ffe6ac'
-  g.fillText('DEPARTURES', 198, 107, 743)
+  g.fillText(t('DEPARTURES'), 198, 107, 743)
   const rows = ['Prompting', 'Reasoning', 'Knowledge', 'Creation']
   rows.forEach((destination, i) => {
     const y = 146 + i * 116
@@ -53,7 +54,7 @@ function timetable(g, w, h) {
     g.fillText('T00' + (i + 1), 25, y+81)
     g.font = 'bold 65px sans-serif'
     g.fillStyle = '#fff4d6'
-    g.fillText(destination, 248, y+81, 455)
+    g.fillText(t(destination), 248, y+81, 455)
     g.fillStyle = '#ffc454'
     g.font = 'bold 72px monospace'
     g.fillText('00:' + String(i*5).padStart(2,'0'), 770, y+82)
@@ -204,8 +205,8 @@ export function createStation(scene, fx) {
           g.font = 'bold '+(i<3?'72px sans-serif':'153px monospace')
           g.textAlign = 'center'
           g.textBaseline = 'middle'
-          g.fillText(title,w/2,h/2,355)
-        })
+          g.fillText(t(title),w/2,h/2,355)
+        },signTexture)
         face(x,y,.498,.583,.446,key)
       })
       for (const side of [-1,1]) {
@@ -230,7 +231,7 @@ export function createStation(scene, fx) {
     bevel(0,0,0,3.68,2.37,.25,timber,.082)
     bevel(0,0,.12,3.54,2.23,.126,brass)
     bevel(0,0,.18,3.45,2.13,.128,night)
-    face(0,0,.247,3.35,2.012,paint(1024,615,timetable))
+    face(0,0,.247,3.35,2.012,paint(1024,615,timetable,signTexture))
     for (const side of [-1,1]){
       box(side*1.44,1.74,0,.06,1.54,.11,bronze)
       for(const end of [-1,1]) box(side*1.77,end*1.09,.192,.122,.126,.128,bronze)
@@ -248,8 +249,8 @@ export function createStation(scene, fx) {
         g.font='bold 69px sans-serif'
         g.fillStyle='#ffeaba'
         g.textAlign='center'
-        g.fillText(names[i],w/2,h*.81,300)
-      }))
+        g.fillText(t(names[i]),w/2,h*.81,300)
+      },signTexture))
     }
     for(const x of [1.91,2.71]) box(x,-.311,.172,.04,3.235,.04,brass)
   })
