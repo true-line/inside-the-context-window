@@ -112,7 +112,7 @@ export function createCrew({scene,camera,player,m,setRole,clearControls,toast,lo
   }
   async function sync(current){
     if(session!==current)return;
-    let delay=1000;
+    let delay;
     try{
       const snapshot=await call('sync',current,{pose:pose()});
       if(session!==current)return;

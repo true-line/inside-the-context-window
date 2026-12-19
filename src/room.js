@@ -43,7 +43,7 @@ export async function room(request,db){
   if(op==='say'){
     if(!uuid(data.to)||data.to===id)return error('Select another courier.');
     const message=data.robot;
-    if('text' in data||!friendly(message))return error('Only friendly robot messages without contact details can be sent.');
+    if (('text' in data) || !friendly(message)) return error('Only friendly robot messages without contact details can be sent.');
     const sent=await sql(`INSERT INTO transmissions(sender,recipient,body,sent)
       SELECT id,?,?,? FROM couriers WHERE ${player}
       AND EXISTS (SELECT 1 FROM couriers WHERE id=? AND seen>?)

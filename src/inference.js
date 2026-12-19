@@ -37,7 +37,15 @@ async function robotVoice(text) {
   return output;
 }
 
-self.onmessage = async ({ data }) => {
+self.onmessage = async event => {
+  // Dedicated workers use an implicit MessagePort. Its events have an
+  // empty origin and a null source, unlike messages between windows.
+  if (event.origin !== '' && event.origin !== self.location.origin) return;
+  if (event.source != null || typeof document !== 'undefined') return;
+  const { data } = event;
+  if (!data || (data.kind === 'rewrite'
+    ? typeof data.text !== 'string' || data.text.length > 160
+    : typeof data.prompt !== 'string' || !Array.isArray(data.history))) return;
   try {
     generate ??= await load();
     if (data.kind === 'rewrite') {
