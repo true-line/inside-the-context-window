@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
+import {FieldContact,FieldPower,FieldRelay} from '../src/field.js';
 import worker from '../src/server.js';
 import {validName,friendly} from '../src/conduct.js';
 
@@ -63,6 +64,24 @@ test('three tabs see movements, only the selected recipient receives speech, and
   await request({op:'leave',...auth(a)});
   assert.equal((await sync(b)).peers.length,1);
   assert.deepEqual((await sync(b)).messages,[]);
+});
+
+test('the room relays only the sender’s field bit alongside movement and accepts older tabs',async t=>{
+  let now=2e9;
+  t.mock.method(Date,'now',()=>now);
+  const {request,join}=setup(t);
+  const a=await join('Nova'),b=await join('Star');
+  const run=(who,extra,status)=>request({op:'sync',...auth(who),pose:[...pose,...extra]},status);
+  for(const bad of [[true],[-1],[.5],[2],[1,0],['1']])await run(a,bad,400);
+  const older=(await run(a,[1])).peers[0];
+  assert.deepEqual(older.pose,pose);
+  now+=200;
+  const other=(await run(b,[0])).peers[0];
+  assert.equal(other.age,200);
+  assert.equal(other.team,'grok');
+  assert.deepEqual(other.pose,[...pose,1]);
+  await run(a,[0]);
+  assert.equal((await run(b,[])).peers[0].pose[8],0);
 });
 
 test('sessions expire, names become available and stale messages cannot be replayed',async t=>{
@@ -194,3 +213,42 @@ test('a failed join or name change does not spend a pick, even at the Sunday bou
   await request({...value,op:'profile',...auth(player),name:'Pip',team:'freehand'},409);
   assert.equal((await request({op:'team',guest})).team,'copilot');
 });
+
+for(const scenario of ['last charge','release after contact','release before response']){
+  test('two couriers relay a push once on '+scenario,async t=>{
+    const {request,join}=setup(t);
+    const sender=await join('Nova'),recipient=await join('Pip');
+    const send=(user,pose)=>request({op:'sync',...auth(user),pose});
+    const power=new FieldPower(),relay=new FieldRelay();
+    const outgoing=new FieldContact(),incoming=new FieldContact();
+    const runner=(x,speed)=>[x,0,0,0,speed,0,0,0,+power.active];
+    const target=[0,0,0,0,0,0,0,0,0];
+    const receive=async()=> (await send(recipient,target)).peers[0].pose;
+    power.toggle();
+    if(scenario==='last charge')power.update(5.1);
+    await send(recipient,target);
+    const start=relay.publish(runner(-1.3,0),0);
+    await send(sender,start);
+    outgoing.sample(start,target,0);
+    incoming.sample(target,await receive(),0);
+
+    // Movement happens between sending the request and applying its response.
+    const reply=await send(sender,relay.publish(start,.15));
+    relay.moved(runner(-.9,1));
+    const local=relay.sample(runner(-.9,scenario==='release before response'?0:1));
+    assert.equal(outgoing.sample(local,reply.peers[0].pose,.23)?.kind,'push');
+    relay.contact(local,.23);
+    power.drain(1.2);
+    assert.equal(power.active,scenario!=='last charge');
+
+    const current=scenario==='last charge'?runner(-.3,1):runner(-.9,0);
+    await send(sender,relay.publish(current,.38));
+    const contact=await receive();
+    assert.deepEqual(incoming.sample(target,contact,.38),{kind:'hit',dx:1,dz:0});
+    assert.equal(contact[0],-.9);
+    await send(sender,relay.publish(current,.53));
+    const next=await receive();
+    assert.deepEqual(next,current);
+    assert.equal(incoming.sample(target,next,.53),undefined);
+  });
+}

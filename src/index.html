@@ -15,6 +15,10 @@
   <header>
     <div id="place"><i></i><span id="location" role="status" aria-atomic="true">Token Station</span></div>
     <nav aria-label="Game controls">
+      <button id="field" title="Force field (F)" aria-label="Force field" aria-pressed="false" aria-keyshortcuts="F" hidden>
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m13 6-5 7h4l-1 5 5-7h-4z" fill="currentColor" stroke-width="1"/></svg>
+        <span>Field</span>
+      </button>
       <button id="crew" title="Station crew" aria-haspopup="dialog" aria-controls="boarding" hidden><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 4a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v1"/></svg><span id="crewText">Join</span></button>
       <button id="defend" aria-label="Defend the signal" aria-keyshortcuts="G" title="Defend the signal (G)" aria-pressed="false"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m12 2 9 4v5c0 6-5 9-9 11-4-2-9-5-9-11V6zM6 12h3l2-4 2 8 2-4h3"/></svg><span>Defend</span></button>
       <button id="home" aria-label="Return to station" title="Return to station (R)" hidden><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8M5 10v10h5v-6h4v6h5V10"/></svg></button>
@@ -24,6 +28,9 @@
   </header>
   <div id="readouts">
     <div id="score" role="status" aria-atomic="true" hidden></div>
+    <div id="fieldPower" role="meter" aria-label="Field energy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" hidden>
+      Field <span></span><strong>100%</strong>
+    </div>
     <div id="power" role="meter" aria-label="Jetpack charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" hidden>
       <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg>
       Jetpack <span></span><strong></strong>
@@ -70,6 +77,7 @@
     <div class="row"><h2 id="helpTitle">Token Station <span class="release" translate="no"></span></h2><button id="close" aria-label="Close">×</button></div>
     <div class="preferences"><label class="language"><span>Language</span><select data-language><option lang="en" value="en">English</option><option lang="es" value="es">Español</option></select></label>
       <label class="motion"><input type="checkbox" id="reduceMotion">Reduce motion</label>
+      <label class="motion"><input type="checkbox" id="music" checked>Background music</label>
     </div>
     <div class="policyLinks">
       <button type="button" data-policy="privacy" aria-haspopup="dialog" aria-controls="policies">Privacy</button>
@@ -77,6 +85,7 @@
       <button type="button" data-policy="licenses" aria-haspopup="dialog" aria-controls="policies">Licenses</button>
     </div>
     <p>Send a prompt, then follow its glowing words through the gate. Collect every word, then jump into the floating book in Memory Grove to read it.</p>
+    <p id="fieldHelp" hidden><b>Force field (F)</b> · Join a team, then press F or tap Field. Run into an unshielded player to push them in your direction. Two fields cancel the push. A full charge lasts six seconds. Hits use extra energy. Turn it off to recharge.</p>
     <p>Jump from the glowing circle on the first bridge to climb the neurons. Jump again to advance, or aim toward a connected neuron to choose a branch.</p>
     <p>Jump off an edge for a burst of thrust. Hold jump to rise, then release to descend and recharge. Fall into the clouds and you’ll ride a white signal through the teal pipes back to the station.</p>
     <p id="crewHelp" hidden>Join the crew to share your location. Click a courier or their name, type in the prompt bar, review the robot rewrite and press Send. Only the rewrite is delivered. Only you and your recipient see the bubble. Use × or Escape to return to prompts. Select a player to mute or unmute them.</p>
@@ -172,7 +181,7 @@
       <h3>Your team</h3>
       <p>Opening the boarding pass sends a random guest ID to check your team, even if you then play solo. The server uses a hash of your Site account ID when available, otherwise a hash of your guest ID. It keeps that hash, your team and the time you chose it to enforce Sunday switches. This record has no automatic expiry. Clearing browser data does not delete it.</p>
       <h3>In the shared station</h3>
-      <p>When you join, others see your nickname, role, team and movement. Cloudflare D1 stores these details, a session ID, a hashed session key and your last activity time. Leaving removes your session and its messages. After 45 seconds of inactivity, the session expires and the next join or profile update clears it.</p>
+      <p>When you join, others see your nickname, role, team, movement and force field. Cloudflare D1 stores these details, a session ID, a hashed session key and your last activity time. Leaving removes your session and its messages. After 45 seconds of inactivity, the session expires and the next join or profile update clears it.</p>
       <h3>Player messages</h3>
       <p>Only the robot rewrite you confirm goes to the server. It checks the text and stores it with the sender, recipient and time in D1. Only the selected player can receive it for up to 18 seconds. Later room activity clears expired messages. Messages are not end-to-end encrypted. A recipient can save a copy.</p>
     </section>

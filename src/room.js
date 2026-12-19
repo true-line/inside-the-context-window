@@ -6,10 +6,13 @@ const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Contro
 const error=(message,status=400)=>reply({error:message},status);
 const expired=()=>error('Connection expired. Join again to reconnect.',401);
 const uuid=value=>typeof value==='string'&&/^[0-9a-f-]{36}$/.test(value);
-const poseLimits=[80,45,90,Math.PI+.01,1,1,1,1];
+const poseLimits=[80,45,90,Math.PI+.01,1,1,1,1,1];
 
 function poseJSON(pose){
-  if(!Array.isArray(pose)||pose.length!==poseLimits.length)return;
+  if(!Array.isArray(pose))return;
+  // Existing tabs still send eight values. The optional ninth is a bit.
+  if(pose.length!==8&&pose.length!==9)return;
+  if(pose.length===9&&pose[8]!==0&&pose[8]!==1)return;
   if(pose.some((n,i)=>!Number.isFinite(n)||Math.abs(n)>poseLimits[i]||(i>=4&&n<0)))return;
   return JSON.stringify(pose);
 }
@@ -113,7 +116,7 @@ export async function room(request,db){
   }else return error('Unknown action.');
 
   const result=await db.batch([...statements,
-    sql(`SELECT c.id,c.name,c.role,c.pose,m.team FROM couriers c
+    sql(`SELECT c.id,c.name,c.role,c.pose,c.seen,m.team FROM couriers c
       LEFT JOIN team_memberships m ON m.member=c.member
       WHERE c.seen>? AND EXISTS (SELECT 1 FROM couriers WHERE ${player}) ORDER BY c.id`,now-visible,...auth),
     sql(`SELECT id,sender,body,sent FROM transmissions WHERE recipient=? AND sent>?
@@ -132,7 +135,9 @@ export async function room(request,db){
   }
   const present=result.at(-3).results;
   const team=present.find(p=>p.id===id)?.team;
-  const peers=present.filter(p=>p.id!==id).map(p=>({...p,pose:JSON.parse(p.pose)}));
+  const peers=present.filter(p=>p.id!==id).map(({seen,...p})=>({
+    ...p,pose:JSON.parse(p.pose),...(data.pose.length===9?{age:Math.max(0,now-seen)}:{})
+  }));
   const messages=result.at(-2).results.map(m=>({...m,age:now-m.sent}));
   return reply({id,...(joining?{key}:{}),...self,team,peers,messages});
 }

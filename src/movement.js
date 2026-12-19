@@ -48,9 +48,15 @@ export class Motion{
     this.air=false;this.speed=0;this.face=Math.PI-.28;
     this.charge=1;this.idle=0;this.burst=0;this.airTime=0;
     this.jet=this.thrust=this.empty=this.fallen=false;
+    this.impulse=null;
+  }
+  shove(dx,dz){
+    if(this.air||this.fallen||this.impulse)return;
+    this.impulse={dx,dz,remaining:.36};
   }
   jump(dx=0,dz=0){
     if(this.air)return;
+    this.impulse=null;
     this.vy=6.35;this.air=true;this.airTime=0;
     this.launchY=this.y;
     const from=this.node>=0?this.node:padAt(this.x,this.z);
@@ -124,6 +130,15 @@ export class Motion{
       if(this.speed>.03)this.face=Math.atan2(dx,dz);
       const scale=step*(this.jet?6.4:4.8);
       let x=this.x+dx*scale,z=this.z+dz*scale;
+      // Integrate a short decelerating slide through the usual floor and
+      // obstacle tests. Only steering input changes the player's facing.
+      if(this.impulse){
+        const push=this.impulse,before=push.remaining;
+        push.remaining=Math.max(0,before-step);
+        const distance=16*(before**2-push.remaining**2);
+        x+=push.dx*distance;z+=push.dz*distance;
+        if(!push.remaining)this.impulse=null;
+      }
       if(this.air&&this.vy<0&&this.base!==null&&this.y-this.base<=4&&blocked(this.x,this.z,this.islands,this.base)){
         this.landing??=landingSpot(this.x,this.z,this.islands,this.base);
         if(this.landing){

@@ -4,6 +4,8 @@ import {validName} from './conduct.js';
 import {rewrite,cancel} from './model.js';
 import {teamPicker,paint} from './uniform.js';
 import {teams} from './teams.js';
+import {createField} from './field-art.js';
+import {FieldContact,FieldPower,FieldRelay,fieldClock} from './field.js';
 import {START} from './route.js';
 import {t} from './i18n.js';
 
@@ -41,11 +43,49 @@ async function call(op,session,body={}){
   return data;
 }
 
-export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clearControls,toast,localModel,isRiding,inDefense,isBusy,getPlaceholder}){
+export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clearControls,toast,localModel,isRiding,inDefense,isBusy,getPlaceholder,effect}){
   const board=$('boarding'),form=$('joinForm'),prompt=$('prompt'),arrow=prompt.form.querySelector('button');
   const crew=$('crew'),preview=$('radioStatus'),send=$('sendRadio'),name=$('callsign');
   const guest=guestKey();
   const picker=teamPicker(renderer,()=>call('team',null,{guest}));
+  const field=$('field'),meter=$('fieldPower'),power=new FieldPower();
+  const relay=new FieldRelay();
+  const advancePower=fieldClock(power,document,()=>{
+    if(document.hidden)relay.clear();
+    showField();
+  });
+  let nextHit=0;
+  function showField(){
+    if(field.hidden!==!me)field.hidden=!me;
+    const enabled=String(power.active);
+    if(field.getAttribute('aria-pressed')!==enabled)field.setAttribute('aria-pressed',enabled);
+    const value=power.percent;
+    const hidden=!me||(!power.active&&value===100);
+    if(meter.hidden!==hidden)meter.hidden=hidden;
+    if(hidden)return;
+    if(meter.getAttribute('aria-valuenow')!==String(value)){
+      meter.setAttribute('aria-valuenow',value);
+      meter.style.setProperty('--power',value+'%');
+      meter.lastElementChild.textContent=value+'%';
+    }
+    meter.classList.toggle('charging',!power.active);
+  }
+  function depleted(){
+    effect('fieldOff');
+    toast(t('Field empty · Recharging'),1400);
+  }
+  function toggleField(){
+    if(!me||board.open||isRiding()||document.hidden)return;
+    if(!power.active&&!power.ready){toast(t('Recharge the field to 34%'),1300);return;}
+    power.toggle();
+    showField();
+    effect(power.active?'fieldOn':'fieldOff');
+    toast(t(power.active?'Force field on':'Force field off'),1000);
+  }
+  field.onclick=event=>{
+    toggleField();
+    if(event.detail)$('world').focus({preventScroll:true});
+  };
   // Call signs are moving buttons and may be hidden or out of view.
   // Announce incoming speech in a stable region outside those controls.
   const incoming=document.createElement('div');
@@ -66,7 +106,7 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
   }
   function pose(){
     const angle=player.rotation.y;
-    return [m.x,m.y,m.z,Math.atan2(Math.sin(angle),Math.cos(angle)),m.speed,+m.air,+m.thrust,+isRiding()]
+    return [m.x,m.y,m.z,Math.atan2(Math.sin(angle),Math.cos(angle)),m.speed,+m.air,+m.thrust,+isRiding(),+power.active]
       .map(n=>Math.round(n*1000)/1000);
   }
   function badge(avatar,local=false){
@@ -75,8 +115,9 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     tag.className='callSign';speech.className='bubble';speech.hidden=true;tag.hidden=true;
     speech.translate=false;speech.dir='auto';
     tag.append(speech,label);$('players').append(tag);
-    const peer={...avatar,tag,speech,label,local,position:new T.Vector3()};
+    const peer={...avatar,tag,speech,label,local,position:new T.Vector3(),field:createField(avatar.player)};
     if(!local){
+      peer.contact=new FieldContact();
       tag.onclick=()=>select(peer);
       peer.row=document.createElement('button');
       peer.row.className='crewRow';peer.row.onclick=tag.onclick;
@@ -90,6 +131,8 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     const team=teams[data.team];
     peer.setRole(data.role);
     peer.setTeam(team??null);
+    peer.field.setTeam(team);
+    if(peer.local&&team){paint(field,team);paint(meter,team);}
     peer.tag.style.setProperty('--role',colors[data.role]);
     label(peer);
     if(peer===target)$('recipient').textContent=data.name;
@@ -119,6 +162,7 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     if(peer!==me){
       me.speech.hidden=true;
       announced=peer;
+      effect('message');
       incoming.textContent=t('Message from {name}.',{name:peer.name})+' '+text;
     }
     peer.until=performance.now()+Math.max(3000,14000-age);
@@ -132,7 +176,28 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
   }
   function remove(peer){
     if(target===peer){deselect();toast(t('{name} went offline.',{name:peer.name}));}
-    peer.row.remove();peer.tag.remove();peer.dispose();peers.delete(peer.id);
+    peer.row.remove();peer.tag.remove();peer.field.dispose();peer.dispose();peers.delete(peer.id);
+  }
+  function collide(peer,local,now){
+    const impact=peer.contact.sample(local,peer.pose,now);
+    if(!impact)return;
+    // Apply motion only to our own courier. A second contact cannot stack
+    // a push, and raising the local field always counters a remote one.
+    if(impact.kind==='hit'){
+      if(power.active||now<nextHit)return;
+      nextHit=now+1;
+      m.shove(impact.dx,impact.dz);
+      toast(t('{name} pushed you',{name:peer.name}),1200);
+    }else{
+      if(!power.active)return;
+      relay.contact(local,now);
+      me.field.impact();
+      toast(impact.kind==='block'?t('Fields canceled out'):t('You pushed {name}',{name:peer.name}),1200);
+      power.drain(1.2);
+      if(!power.active)depleted();
+    }
+    peer.field.impact();
+    effect(impact.kind);
   }
   function apply(snapshot){
     let changed=false;
@@ -143,6 +208,8 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     for(const peer of peers.values()){
       if(!snapshot.peers.some(p=>p.id===peer.id)){remove(peer);changed=true;}
     }
+    const waiting=board.open||$('helpPanel').open||document.hidden||document.activeElement===prompt;
+    const local=waiting?null:relay.sample(pose()),now=performance.now()/1000;
     for(const data of snapshot.peers){
       let p=peers.get(data.id);
       if(!p){
@@ -154,6 +221,8 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
         identify(p,data);changed=true;
       }
       p.pose=data.pose;p.position.fromArray(p.pose);
+      p.stale=data.age>1250;
+      collide(p,p.stale?null:local,now);
     }
     if(changed)roster();
     for(const msg of snapshot.messages){
@@ -171,18 +240,20 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     call('leave',session).catch(()=>{});
     session=undefined;reconnecting=false;
     for(const peer of peers.values())remove(peer);
-    me.tag.remove();me=undefined;announced=null;incoming.textContent='';
+    me.tag.remove();me.field.dispose();me=undefined;announced=null;incoming.textContent='';
+    relay.clear();power.stop();showField();
     setRole(null);setTeam(null);seen.clear();muted.clear();roster();
   }
   async function sync(current){
     if(session!==current)return;
     let delay;
     try{
-      const snapshot=await call('sync',current,{pose:pose()});
+      const snapshot=await call('sync',current,{pose:relay.publish(pose(),performance.now()/1000)});
       if(session!==current)return;
       apply(snapshot);
       if(reconnecting){reconnecting=false;roster();}
-      delay=document.hidden?3500:peers.size?220:1250;
+      const fields=power.active||snapshot.peers.some(p=>p.pose[8]);
+      delay=document.hidden?3500:peers.size?(fields?150:220):1250;
     }catch(err){
       if(session!==current)return;
       if(err.expired){leave();toast(t('Crew session expired. Select Join to reconnect.'));return;}
@@ -208,7 +279,7 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     picker.close();board.close();
     returnFocus?.focus({preventScroll:true});
   }
-  crew.hidden=false;$('crewHelp').hidden=false;crew.onclick=open;
+  crew.hidden=false;$('crewHelp').hidden=false;$('fieldHelp').hidden=false;crew.onclick=open;
   $('dismissBoard').onclick=close;
   board.oncancel=e=>{e.preventDefault();if(!editing)close();};
   $('solo').onclick=()=>{leave();close();};
@@ -234,6 +305,7 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
       session={id:result.id,key:result.key??old?.key};reconnecting=false;
       me??=badge({player,setRole,setTeam},true);
       identify(me,result);apply(result);roster();
+      showField();
       // Keep arrivals visible and selectable if someone is already at spawn.
       if(!old&&!m.air&&m.x===START.x&&m.z===START.z){
         for(const x of [START.x,.65,-1.84,1.92,3.2,4.4]){
@@ -373,8 +445,16 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     tag.classList.toggle('speaking',speaking);
   }
   function update(time,dt){
-    if(!me)return;
     const now=performance.now();
+    const wasActive=power.active;
+    advancePower(now);
+    if(isRiding()||document.hidden){power.stop();relay.clear();}
+    if(!me)return;
+    if(power.active&&m.speed&&!m.air)relay.moved(pose());
+    if(wasActive&&!power.active&&!isRiding())depleted();
+    showField();
+    const reduced=$('reduceMotion').checked;
+    me.field.update(time,power.active,reduced);
     if(announced&&(announced.until<=now||announced.speech.hidden||!peers.has(announced.id))){
       announced=null;incoming.textContent='';
     }
@@ -387,6 +467,7 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
       const turn=angle-p.player.rotation.y;
       p.player.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-15*dt));
       p.animate(time,dt,speed,!!air,false,!!thrust,false);
+      p.field.update(time,p.pose[8]===1&&!returning&&!p.stale,reduced);
       project(p,now);
     }
     project(me,now);
@@ -402,6 +483,6 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     }
   }
   window.addEventListener('languagechange',localize);
-  return {update,pick,deselect,submit,localize,edit(){invalidate();hint();},
+  return {update,pick,deselect,submit,localize,toggleField,edit(){invalidate();hint();},
     get directing(){return !!target;},get open(){return board.open;}};
 }

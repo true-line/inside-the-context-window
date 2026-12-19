@@ -40,11 +40,11 @@ input::placeholder{color:#dae9f4}
 #notice{position:fixed;top:13%;left:50%;transform:translateX(-50%);max-width:90%;pointer-events:none;width:max-content}
 #readouts{position:fixed;left:var(--gap);top:calc(var(--gap) + max(42px,6.2vh));display:grid;justify-items:start;gap:6px;pointer-events:none}
 #score{font-size:14px;color:#beffff}
-#power{display:flex;align-items:center;gap:7px;--light:var(--cyan);color:#efffff;font-size:13px;font-weight:650;background:var(--ink);border:1px solid var(--edge);border-radius:18px;padding:6px 11px}
+#power,#fieldPower{display:flex;align-items:center;gap:7px;--light:var(--cyan);color:#efffff;font-size:13px;font-weight:650;background:var(--ink);border:1px solid var(--edge);border-radius:18px;padding:6px 11px}
 #power[data-state=empty]{--light:#ffad44}
 #power svg{width:15px;fill:var(--light);stroke:var(--light)}
-#power span{height:8px;width:70px;background:linear-gradient(90deg,var(--light) var(--power),#39506c var(--power));mask:repeating-linear-gradient(90deg,black 0 6px,transparent 6px 7px)}
-#power strong{color:var(--light);font-variant-numeric:tabular-nums;text-align:right;min-width:37px}
+#power span,#fieldPower span{height:8px;width:70px;background:linear-gradient(90deg,var(--light) var(--power),#39506c var(--power));mask:repeating-linear-gradient(90deg,black 0 6px,transparent 6px 7px)}
+#power strong,#fieldPower strong{color:var(--light);font-variant-numeric:tabular-nums;text-align:right;min-width:37px}
 #power[data-state=burn] svg{filter:drop-shadow(0 0 4px #0ff)}
 .returning :is(#dock,#readouts,#jump,#joystick,#notice){display:none}
 #talk{color:#ffdb8b}#peek{max-width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;display:block}
@@ -115,9 +115,15 @@ b,#speaker{color:var(--cyan)}
 .travelling #dock input{font-size:clamp(16px,2.3vh,25px)}
 @media(max-height:550px){#dock{--size:32px;bottom:8px}.travelling #dock{--size:30px}input{font-size:16px}}
 #messages button{display:block;width:100%;text-align:left;margin-top:7px;overflow-wrap:anywhere}
-#defend,#crew{width:auto;aspect-ratio:auto;min-height:clamp(36px,4.9vh,50px);padding:0 13px;border-radius:28px;gap:6px;font-size:14px;color:#ffe19b;border-color:#ffca6199}
+#defend,#crew,#field{width:auto;aspect-ratio:auto;min-height:clamp(36px,4.9vh,50px);padding:0 13px;border-radius:28px;gap:6px;font-size:14px;color:#ffe19b;border-color:#ffca6199}
 #defend[aria-pressed=true]{color:#ffdde3;border-color:#ff657c}
-.defending :is(#dock,#notice,#score),.returning :is(#mission,#target,#defend){display:none}
+#field{color:#eef8ff;border-color:var(--glow)}
+#field svg{color:var(--glow)}
+#field[aria-pressed=true]{background:var(--glow);color:#07152a;box-shadow:0 0 14px color-mix(in srgb,var(--glow) 55%,transparent)}
+#field[aria-pressed=true] svg{color:inherit}
+#fieldPower{--light:var(--glow);--power:100%;border-color:var(--glow)}
+#fieldPower.charging{--light:#ffda88;border-color:var(--light)}
+.defending :is(#dock,#notice,#score),.returning :is(#mission,#target,#defend,#field){display:none}
 #mission{--signal:var(--cyan);position:fixed;inset:auto 0 max(var(--gap),env(safe-area-inset-bottom));margin:auto;width:min(570px,90vw);padding:12px 18px;border:1px solid var(--edge);border-radius:17px;background:linear-gradient(125deg,#091533f7,#15112df2);box-shadow:0 5px 14px #030c3166;font-size:15px}
 #mission[data-state=blocked]{--signal:#ff7791;border-color:#ff6889}
 #mission[data-state=complete]{--signal:#8affa9}
@@ -132,8 +138,8 @@ b,#speaker{color:var(--cyan)}
 #target{position:fixed;pointer-events:none;transform:translate(-50%,-100%);border:1px solid #ff8299;border-radius:13px;padding:3px 9px;background:#310f2ee8;color:#ffb8bf;font-size:13px;font-weight:750}
 #target::after{content:"";position:absolute;left:calc(50% - 6px);bottom:-8px;border:6px solid transparent;border-bottom:none;border-top:7px solid #ff7791}
 @media(max-width:700px){
-  #defend,#crew{width:36px;padding:0}
-  #defend span,#crewText{display:none}
+  #defend,#crew,#field{width:36px;padding:0}
+  #defend span,#crewText,#field span{display:none}
   #place{min-width:0}
   #place i{flex-shrink:0}
   #location{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

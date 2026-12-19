@@ -1,4 +1,5 @@
 import {version} from '../package.json';
+import {createAudio} from './audio.js';
 import {t} from './i18n.js';
 import {setupPreferences} from './preferences.js';
 import {createWeb} from './web.js';
@@ -75,22 +76,15 @@ let round,lastAnswer,crew,manualView=false;
 player.rotation.y=m.face;
 words.spawn(prompt.value);
 
-let time=0, yaw=0, pitch=0, moved=false, sound=true, audio,controls=new Set(),ahead=0,side=0;
+let time=0, yaw=0, pitch=0, moved=false, sound=true,controls=new Set(),ahead=0,side=0;
 let entry;
 const localModel=localModelEnabled(window.location.search);
 let replies=localModel,status='',busy=false,turns=[],live='',job=0,view='',interaction='',talkUntil=0;
 let activePrompt='',collected=0,toastTimer=0,visitedCastle=false;
-function note(n=0,delay=0,duration=.42){
-  if(!sound||!window.AudioContext)return;
-  audio??=new AudioContext();
-  if(audio.state==='suspended')audio.resume();
-  const start=audio.currentTime+delay;
-  const osc=audio.createOscillator(),out=audio.createGain();
-  osc.frequency.value=330*2**(n/12);
-  out.gain.setValueAtTime(0,start);out.gain.linearRampToValueAtTime(.097,start+.018);
-  out.gain.exponentialRampToValueAtTime(.0001,start+duration);
-  osc.connect(out).connect(audio.destination);osc.start(start);osc.stop(start+duration);
-}
+const audio=createAudio(),{note,effect}=audio;
+for(const event of ['pointerdown','pointerup','keydown'])window.addEventListener(event,audio.unlock,true);
+const music=$('music');
+music.onchange=()=>audio.setMusic(music.checked);
 function melody(){[0,4,7,12].forEach((n,i)=>note(n,.095*i,.75))}
 function toast(message,ms=3400){
   clearTimeout(toastTimer);$('notice').textContent=message;$('notice').hidden=false;
@@ -224,6 +218,7 @@ prompt.oninput=()=>{
 };
 $('sound').onclick=()=>{
   sound=!sound;$('sound').setAttribute('aria-pressed',sound);
+  audio.setSound(sound);
   $('waves').setAttribute('d',sound?'M16 9q3 3 0 6M19 6q6 6 0 12':'M17 9l5 6M22 9l-5 6');note(4);
 };
 function helpContent(){
@@ -409,7 +404,7 @@ function jump(){
     if(m.flight){
       moved=true;
     }
-    note(-9,0,.23);
+    effect('jump');
   }
 }
 let jumpPointer;
@@ -433,6 +428,7 @@ window.addEventListener('keydown',e=>{
   if(e.code==='KeyC'){yaw=pitch=0;manualView=!!round;return;}
   if(/^Key[IJKL]$/.test(e.code)){manualView=true;controls.add(e.code);return;}
   if(e.code==='KeyG')toggleDefense();
+  if(e.code==='KeyF')crew?.toggleField();
   if(e.code==='Enter'&&!round){prompt.focus();e.preventDefault();}
   if(e.code==='Space'){controls.add(e.code);jump();e.preventDefault()}
   if(e.code==='KeyE')use();
@@ -518,6 +514,7 @@ function direction(){
   forward/=size;across/=size;
   return {across,forward,dx:across*cos(yaw)-forward*sin(yaw),dz:-across*sin(yaw)-forward*cos(yaw)};
 }
+let stride=0;
 function move(dt){
   yaw+=(pressed('KeyJ')-pressed('KeyL'))*dt*1.75;
   pitch=clamp(pitch+(pressed('KeyI')-pressed('KeyK'))*dt,-.78,.16);
@@ -529,8 +526,14 @@ function move(dt){
       dz=-Math.sign(forward)*Math.sqrt(max(0,forward*forward-dx*dx));
     }
   }
-  const {flight,jet,air,node,thrust}=m;
+  const {flight,jet,air,node,thrust,x,z,impulse}=m;
   m.move(dx,dz,dt,controls.has('Space')||jumpPointer!==undefined);
+  if(impulse)moved=true;
+  if(!m.air&&!air&&!impulse){
+    stride+=hypot(m.x-x,m.z-z);
+    if(stride>1.18){effect('step');stride%=1.18;}
+  }else stride=0;
+  if(air&&!m.air&&!flight&&m.node<0)effect('land');
   if(!jet&&m.jet){
     moved=true;
     if(!flightHint){
@@ -538,7 +541,7 @@ function move(dt){
       toast(t('Hold '+(matchMedia('(pointer:coarse)').matches?'jump':'Space')+' to rise · Release to descend'),2300);
     }
   }
-  if(!thrust&&m.thrust)note(-14,0,.32);
+  if(!thrust&&m.thrust)effect('jet');
   if(node!==m.node)score();
   if(air&&!m.air&&(flight||m.node>=0)){
     pulseUntil=time+1.4;
@@ -614,7 +617,7 @@ function beginReturn(){
   $('location').textContent=t('Signal return');
   $('notice').hidden=true;shadow.visible=false;
   pulseUntil=time+7;
-  note(-12);note(-5,.12);note(0,.25);
+  effect('return');
 }
 let previous=performance.now();
 function frame(now){
@@ -639,7 +642,7 @@ function frame(now){
   const courier=paused||ride.active||round?undefined:m;
   const pickup=library.update(time,courier);
   if(pickup){
-    melody();readBook(pickup);toast(t('Book caught · Read it again in Memory Grove'));
+    effect('book');readBook(pickup);toast(t('Book caught · Read it again in Memory Grove'));
   }
   const activity=round?(round.blocked?0:1):busy?1:clamp(pulseUntil-time,0,1);
   const target=patrol(time,paused?0:dt,round);
@@ -663,7 +666,7 @@ function frame(now){
 if(import.meta.sites){
   // Set the camera before the boarding dialog pauses movement.
   player.position.set(m.x,m.y,m.z);orbit(0);
-  crew=createCrew({scene,camera,renderer,player,m,setRole,setTeam,clearControls,toast,localModel,
+  crew=createCrew({scene,camera,renderer,player,m,setRole,setTeam,clearControls,toast,localModel,effect,
     getPlaceholder,isRiding:()=>ride.active,inDefense:()=>!!round,isBusy:()=>busy});
 }
 requestAnimationFrame(frame);
