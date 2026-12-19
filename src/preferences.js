@@ -55,16 +55,17 @@ export function setupPreferences(){
   };
   const motion=document.getElementById('reduceMotion');
   const media=matchMedia('(prefers-reduced-motion: reduce)');
+  let preference=saved('reduceMotion');
   function syncMotion(){
-    const preference=saved('reduceMotion');
     motion.checked=preference===null?media.matches:preference==='true';
     document.body.classList.toggle('reduced',motion.checked);
   }
   syncMotion();
   media.addEventListener?.('change',syncMotion);
   motion.onchange=()=>{
-    remember('reduceMotion',String(motion.checked));
-    document.body.classList.toggle('reduced',motion.checked);
+    preference=String(motion.checked);
+    remember('reduceMotion',preference);
+    syncMotion();
   };
   return motion;
 }

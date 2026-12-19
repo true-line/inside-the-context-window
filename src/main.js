@@ -124,7 +124,7 @@ function chat(){
   }
   if(!entry.reply){
     add('question',entry.prompt);
-    add('answer',live);
+    add('answer',entry.error?t(entry.error)+' '+t('You can keep exploring.'):live);
   }
   log.scrollTop=log.scrollHeight;
 }
@@ -154,7 +154,7 @@ async function request(){
     {role:'user',content:turn.prompt},{role:'assistant',content:turn.reply}
   ]);
   const guide=stationGuide(entry.prompt,$('location').textContent);
-  live='';status=guide?'Station guide':'Starting SmolLM2…';chat();
+  entry.error='';live='';status=guide?'Station guide':'Starting SmolLM2…';chat();
   try{
     let tokens;
     const answer=guide??await ask(entry.prompt,prior,progress,stream,prefixes=>{tokens=prefixes;});
@@ -166,7 +166,7 @@ async function request(){
     progress(entry.source+' · Reply ready');note(7);note(12,.15);
   }catch(err){
     if(id!==job)return;
-    busy=false;live=t(err.message)+' '+t('You can keep exploring.');progress('Model unavailable');
+    busy=false;entry.error=err.message;live='';progress('Model unavailable');
   }
   if(view==='chat')chat();
 }
