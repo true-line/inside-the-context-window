@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {checkAccess, localModelEnabled} from '../src/access.js';
+import {setLocale} from '../src/i18n.js';
 import worker from '../src/server.js';
 
 const url = 'https://station.example/api/access';
@@ -84,6 +85,27 @@ test('other HTTP failures do not imply a missing credential', async t => {
   const data = await response.json();
   assert.deepEqual(data.models, {status:401, result:'unauthorized'});
   assert.deepEqual(data.chat, {status:403, result:'inconclusive'});
+});
+
+test('the Spanish access report localizes probe results but preserves status codes', async t => {
+  setLocale('es');
+  t.after(() => setLocale('en'));
+  let data = {
+    signedIn:true, keyConfigured:true,
+    models:{status:200,result:'model list available'},
+    responses:{status:400,result:'empty request rejected'},
+    chat:{status:0,result:'connection failed'},
+  };
+  t.mock.method(globalThis, 'fetch', async () => Response.json(data));
+  const report = await checkAccess();
+  assert.match(report, /sesión iniciada/);
+  assert.match(report, /Mensajería del widget · no detectada/);
+  assert.match(report, /Modelos · 200 lista de modelos disponible/);
+  assert.match(report, /Respuestas · 400 solicitud vacía rechazada/);
+  assert.match(report, /chat · — falló la conexión/);
+  assert.match(report, /suscripción/);
+  data = {signedIn:false, keyConfigured:false, models:missing, responses:missing, chat:missing};
+  assert.match(await checkAccess(), /OpenAI no recibió credenciales/);
 });
 
 test('assets, GET requests and cross-origin posts never trigger API probes', async t => {

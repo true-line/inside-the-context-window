@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {createPeer} from './characters.js';
 import {teams} from './teams.js';
+import {t,locale} from './i18n.js';
 
 const $=id=>document.getElementById(id);
 
@@ -47,20 +48,34 @@ function fittingRoom(renderer){
 export function teamPicker(renderer,lookup){
   const board=$('boarding'),form=$('joinForm'),choices=$('teamChoice');
   const render=fittingRoom(renderer);
-  let back=false,request=0,timer,current;
+  let back=false,request=0,timer,state,problem;
   for(const [id,team] of Object.entries(teams)){
     const label=document.createElement('label'),input=document.createElement('input');
     const tile=document.createElement('span');
     input.type='radio';input.name='team';input.value=id;
-    tile.textContent=team.name;
+    tile.translate=false;tile.textContent=team.name;
     paint(label,team);
     label.append(input,tile);$('teams').append(label);
   }
   function preview(){
     const team=teams[form.elements.team.value];
     paint($('uniform'),team??{primary:'#367bb2',trim:'#ff9234',glow:'#5cffff'});
-    $('uniformName').textContent=team?.name??'Select a team';
+    $('uniformName').textContent=team?.name??t('Select a team');
     render(team??null,form.elements.role.value,back);
+  }
+  // A language change only affects copy. Keep the unsaved selection, the
+  // preview angle, the server's lock and the Sunday refresh timer intact.
+  function localize(){
+    $('uniformName').textContent=teams[form.elements.team.value]?.name??t('Select a team');
+    $('teamScope').textContent=state?t(state.account?'Saved to your account':'Saved in this browser'):'';
+    const rules=$('teamRules');
+    if(!state)rules.textContent=t(problem||'Checking your team…');
+    else if(!state.team)rules.textContent=t('Choose carefully. You can switch once on Sundays (UTC).');
+    else if(state.canPick)rules.textContent=t('Sunday switch available. Save a new team once today (UTC), or keep yours.');
+    else{
+      const date=new Date(state.nextSunday).toLocaleDateString(locale,{month:'short',day:'numeric',timeZone:'UTC'});
+      rules.textContent=t('Locked until Sunday, {date} at 00:00 UTC.',{date});
+    }
   }
   form.addEventListener('change',preview);
   $('rotateSuit').onclick=()=>{back=!back;preview();};
@@ -73,25 +88,22 @@ export function teamPicker(renderer,lookup){
     clearTimeout(timer);
     choices.disabled=true;
     $('board').disabled=true;
-    $('teamRules').textContent='Checking your team…';
+    state=null;problem=null;localize();
     try{
-      const state=await lookup();
+      const result=await lookup();
       if(id!==request||!board.open)return;
-      current=state.team;
-      for(const input of form.elements.team)input.checked=input.value===current;
+      state=result;
+      for(const input of form.elements.team)input.checked=input.value===state.team;
       board.classList.toggle('locked',!state.canPick);
       choices.disabled=!state.canPick;
-      $('teamScope').textContent=state.account?'Saved to your account':'Saved in this browser';
-      const date=new Date(state.nextSunday).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
-      $('teamRules').textContent=!current?'Choose carefully. You can switch once on Sundays (UTC).':
-        state.canPick?'Sunday switch available. Save a new team once today (UTC), or keep yours.':
-          'Locked until Sunday, '+date+' at 00:00 UTC.';
+      localize();
       preview();
       timer=setTimeout(refresh,state.refreshIn+100);
       $('board').disabled=false;
-    }catch{
+    }catch(err){
       if(id!==request||!board.open)return;
-      $('teamRules').textContent='Unable to check your team. Reconnecting…';
+      state=null;problem=err.roomError||'Unable to check your team. Reconnecting…';
+      localize();
       timer=setTimeout(refresh,4000);
     }
   }
@@ -100,5 +112,5 @@ export function teamPicker(renderer,lookup){
     preview();
     refresh();
   }
-  return {open,close,refresh,get value(){return choices.disabled?current:form.elements.team.value;}};
+  return {open,close,refresh,localize,get value(){return choices.disabled?state?.team:form.elements.team.value;}};
 }

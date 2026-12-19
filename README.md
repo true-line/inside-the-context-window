@@ -2,6 +2,14 @@
 
 Token Station is a 3D railway in a language model. Write a prompt, follow its words through the gate and take the side bridges to Memory Grove and Lens Lookout. The last six completed trails become books you can reopen in the grove. A new question starts another trail without resetting the world.
 
+## Language and accessibility
+
+[Play Token Station](https://token-station.true-line.ai). Choose English or Spanish on the boarding pass or in Help (**H**). A link with `?lang=es` or `?lang=en` takes priority over your saved choice, then the browser language. The interface, station signs and built-in guide switch during play. Team and place names, player messages and saved answers stay as written. The recorded defense example is in English. SmolLM2 and robot chat work best in English.
+
+Walk with **WASD** or the arrow keys. Use **I J K L** to look around and **C** to center the camera. Use **Tab** to reach the crew list and select a player by name. Location, objectives, progress and incoming messages have text feedback for assistive technology. Navigating the 3D platforms still relies on sight.
+
+**Reduce motion** in Help follows your system preference until you change it. It skips the return ride after a fall and disables jetpack zoom and automatic camera turns in defense.
+
 ## Explore the network
 
 Take the first left off the railway. Jump from the luminous circle on the Memory Grove bridge to enter Neuron City. Jump again to follow the signal, or aim toward a connected neuron as you jump. The circuit splits in two and rejoins. Return by the other branch to light all 12 neurons. The visual pulses respond to prompt submissions, model activity and landings. They illustrate the network metaphor and do not display internal model activations.
@@ -24,7 +32,7 @@ On the hosted Site, choose a nickname and team to join the station, or select **
 
 Pick one of 13 teams on your boarding pass. Try different uniforms and turn the courier around before joining. Your first pick is locked until the following Sunday. Open the crew list on Sunday (00:00–23:59 UTC) to switch once. Keeping your team takes no action. Nickname and role changes are independent of team choice.
 
-The server saves your team and pick time under a hash of your Site account ID or a random guest ID stored in the browser. Tabs sharing that identity share one team. Guest choices do not follow you to a different browser or survive clearing site data. If browser storage is unavailable, the guest ID lasts only for the tab.
+The server saves your team and pick time under a hash of your Site account ID or a random guest ID stored in the browser. Tabs sharing that identity share one team. Guest choices do not follow you to a different browser or hostname or survive clearing site data. If browser storage is unavailable, the guest ID lasts only for the tab.
 
 Click a courier, their name or a row in the crew list. Type a message of up to 160 characters and press Enter to preview it. SmolLM2 rewrites the message on your device in a robot voice. Common game phrases use constrained generation to keep important details intact. Threats can turn into a neutral cooldown message. Other messages use open-ended generation with basic checks. Read the preview carefully because the model can change the meaning. The first download is about 390 MB. If the model is unavailable, the message stays unsent. Press **Send** or Enter again to send only the rewrite to the server and show it in a bubble to the selected player. Use **Mute** to hide that player’s messages for this session. **×** or Escape restores the prompt bar.
 

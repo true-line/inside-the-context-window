@@ -33,7 +33,7 @@ i{display:block;background:#17ffff;transform:rotate(45deg);width:.67em;height:.6
 :where(#dock) form:focus-within{border-color:var(--cyan)}
 input{font:500 clamp(18px,3.2vh,34px) Arial,sans-serif;min-width:0;flex:1;border:none;background:transparent;padding:0;user-select:text}
 input::placeholder{color:#dae9f4}
-:where(#dock) form button,.primary{background:linear-gradient(140deg,#ffa417,#ff6900);box-shadow:0 2px 0 #c15500;border-color:#ffad49;color:white}
+:where(#dock) form button,.primary{background:linear-gradient(140deg,#ffa417,#ff6900);box-shadow:0 2px 0 #c15500;border-color:#ffad49;color:#171324}
 :where(#dock) form button{border-radius:31%;height:var(--size);width:var(--size);padding:0;font-size:calc(var(--size)*.49)}
 :where(#dock) form button:hover,.primary:hover{background:#ffac24}
 #notice,#score,#talk,#peek{border-radius:24px;border:1px solid var(--edge);background:var(--ink);padding:8px 16px;font-weight:650;text-align:center;font-size:clamp(14px,1.95vh,18px);box-shadow:0 4px 13px #0b103237}
@@ -49,7 +49,7 @@ input::placeholder{color:#dae9f4}
 .returning :is(#dock,#readouts,#jump,#joystick,#notice){display:none}
 #talk{color:#ffdb8b}#peek{max-width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;display:block}
 dialog,#panel{background:var(--ink);border:1px solid var(--edge);border-radius:22px;box-shadow:0 16px 50px #0206205c;backdrop-filter:blur(18px);padding:18px 23px}
-dialog{width:min(450px,93vw);max-height:89dvh}
+dialog{width:min(490px,94vw);max-height:89dvh}
 dialog::backdrop{background:#04092270}
 h2,h3,p{margin:0}
 p{margin:14px 0;color:#dce5fa}
@@ -179,7 +179,7 @@ b,#speaker{color:var(--cyan)}
 #joinError{color:#ffb1a1;overflow-wrap:anywhere;font-weight:500}
 #joinError:empty,#roster:empty,#radioStatus:empty{display:none}
 #roster{display:grid;gap:6px;margin-top:17px;max-height:23dvh;overflow:auto;scrollbar-width:thin;font-size:14px}
-#roster::before{content:"Players here";font-weight:650}
+#roster::before{content:attr(data-heading);font-weight:650}
 .crewRow{border-radius:10px;gap:10px;justify-content:flex-start;padding:8px 12px;overflow-wrap:anywhere}
 
 .directing #dock>:not(form,#direct){display:none}
@@ -268,4 +268,50 @@ button.callSign:hover small,.callSign.selected small{color:#14233d}
   #uniform{min-height:135px}
   .roles span{padding-block:5px}
   #joinForm{gap:9px 16px}
+}
+
+/* Language, keyboard focus and accessibility preferences */
+.sr-only,.boardTools .language span{position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px;white-space:nowrap}
+.boardTools,.preferences,.language,.motion{display:flex;align-items:center;gap:10px}
+.preferences{margin:15px 0;flex-wrap:wrap;justify-content:space-between;border-block:1px solid var(--edge);padding:12px 0}
+.language,.motion{font-size:14px;color:#effbff;font-weight:650}
+.language select{font:inherit;cursor:pointer;color:#c7ffff;background:#0b2541;border:1px solid #6398b8;border-radius:9px;padding:6px 9px;min-height:36px}
+.motion{cursor:pointer;min-height:36px}
+.motion input{appearance:auto;flex:none;width:21px;height:21px;margin:0;accent-color:var(--cyan)}
+#world:focus-visible{outline:3px solid var(--cyan);outline-offset:-4px}
+button:focus-visible,select:focus-visible,#messages:focus-visible,#transcript:focus-visible,.motion input:focus-visible{outline:3px solid var(--cyan);outline-offset:2px;box-shadow:0 0 0 5px #051126}
+#dock form:focus-within{border-color:var(--cyan);box-shadow:0 0 0 3px #102034,0 0 0 5px var(--cyan)}
+#messages button:focus-visible{outline-offset:-3px}
+#helpPanel,#boarding{color:#f5faff;overflow-y:auto;overscroll-behavior:contain}
+#helpPanel .row{flex-wrap:wrap}
+#helpPanel h2{font-size:clamp(19px,4vw,25px)}
+#helpPanel .controls b{text-align:right}
+#defend span,#crewText{white-space:nowrap}
+#place{min-width:0}
+#location{overflow-wrap:anywhere}
+#place i{flex-shrink:0}
+#board:disabled{opacity:.72}
+body.reduced *,body.reduced *::before,body.reduced *::after{transition:none;animation:none;scroll-behavior:auto}
+@media(max-width:540px){
+  .boardTools{gap:6px}
+  #passTitle{font-size:21px}
+  .passLine{font-size:10px;letter-spacing:.09em}
+  #boarding>.row{gap:6px}
+  .boardTools select{font-size:13px;padding:5px}
+  #place{font-size:clamp(12px,3.5vw,17px);padding-right:6px}
+  #crewHint,#teamRules{font-size:13px}
+  #joinForm .row{gap:7px}
+  #joinForm .row button{padding-inline:8px}
+  .roles span{font-size:clamp(11px,2.92vw,14px)}
+}
+@media(max-width:370px){
+  #place i{display:none}
+  nav{gap:3px}
+  #boarding>.row{align-items:flex-start}
+  .passLine{letter-spacing:0}
+  #passTitle{font-size:18px}
+}
+@media(forced-colors:active){
+  #teams input:checked+span,.roles input:checked+span{border:3px solid Highlight}
+  :focus-visible,.roles input:focus-visible+span,#teams input:focus-visible+span{outline:3px solid Highlight}
 }

@@ -9,41 +9,42 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='cyan' d='M16 0L32 16L16 32L0 16Z'/%3E%3C/svg%3E">
 </head>
 <body>
-  <canvas id="world" aria-label="Token Station. Walk with WASD or the arrow keys. Drag to look around. Press H for help."></canvas>
+  <canvas id="world" tabindex="0" aria-label="Token Station. Walk with WASD or the arrow keys. Look around with I, J, K, L. Press H for help." aria-describedby="worldHelp"></canvas>
+  <p id="worldHelp" class="sr-only">Press Enter to write a prompt. Press Space to jump or hold to fly. Use E to interact, G to defend and R to return home.</p>
   <div id="players"></div>
   <header>
-    <div id="place"><i></i><span id="location">Token Station</span></div>
-    <nav>
-      <button id="crew" title="Station crew" aria-haspopup="dialog" aria-controls="boarding" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 4a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v1"/></svg><span id="crewText">Join</span></button>
-      <button id="defend" title="Defend the signal (G)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m12 2 9 4v5c0 6-5 9-9 11-4-2-9-5-9-11V6zM6 12h3l2-4 2 8 2-4h3"/></svg><span>Defend</span></button>
-      <button id="home" aria-label="Return to station" title="Return to station (R)" hidden><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8M5 10v10h5v-6h4v6h5V10"/></svg></button>
-      <button id="sound" title="Toggle sound" aria-label="Toggle sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z"/><path id="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/></svg></button>
-      <button id="help" aria-label="Controls and route" title="Controls and route (H)">?</button>
+    <div id="place"><i></i><span id="location" role="status" aria-atomic="true">Token Station</span></div>
+    <nav aria-label="Game controls">
+      <button id="crew" title="Station crew" aria-haspopup="dialog" aria-controls="boarding" hidden><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 4a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v1"/></svg><span id="crewText">Join</span></button>
+      <button id="defend" aria-label="Defend the signal" aria-keyshortcuts="G" title="Defend the signal (G)" aria-pressed="false"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m12 2 9 4v5c0 6-5 9-9 11-4-2-9-5-9-11V6zM6 12h3l2-4 2 8 2-4h3"/></svg><span>Defend</span></button>
+      <button id="home" aria-label="Return to station" title="Return to station (R)" hidden><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8M5 10v10h5v-6h4v6h5V10"/></svg></button>
+      <button id="sound" title="Toggle sound" aria-label="Toggle sound" aria-pressed="true"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z"/><path id="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/></svg></button>
+      <button id="help" aria-keyshortcuts="H" aria-haspopup="dialog" aria-controls="helpPanel" aria-label="Controls and route" title="Controls and route (H)">?</button>
     </nav>
   </header>
   <div id="readouts">
-    <div id="score" hidden></div>
-    <div id="power" hidden>
-      <svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg>
+    <div id="score" role="status" aria-atomic="true" hidden></div>
+    <div id="power" role="meter" aria-label="Jetpack charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" hidden>
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg>
       Jetpack <span></span><strong></strong>
     </div>
   </div>
   <div id="notice" hidden role="status"></div>
   <div id="target" hidden>OpenAI</div>
-  <aside id="mission" hidden>
+  <aside id="mission" aria-label="Signal defense" hidden>
     <div class="row"><strong id="objective" role="status"></strong><span id="online"></span></div>
-    <div id="meter"></div>
+    <div id="meter" role="progressbar" aria-label="Message delivery" aria-valuenow="0"></div>
     <div id="question"></div>
-    <div id="transcript"></div>
+    <div id="transcript" tabindex="0" dir="auto"></div>
     <div class="row"><small id="lesson"></small><button id="rally" hidden>Back to pads</button><button id="again" hidden>Again</button></div>
   </aside>
   <div id="joystick"><div></div></div>
-  <button id="jump" aria-label="Jump or hold to fly"><svg viewBox="0 0 24 24"><path d="m6 12 6-7 6 7M12 5v13M5 21h14"/></svg></button>
+  <button id="jump" aria-label="Jump or hold to fly"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m6 12 6-7 6 7M12 5v13M5 21h14"/></svg></button>
   <div id="dock">
     <button id="talk" hidden></button>
     <section id="panel" hidden>
       <div class="row"><strong id="speaker" role="status"></strong><button aria-label="Minimize" id="minimize">−</button></div>
-      <div id="messages" role="log"></div>
+      <div id="messages" role="log" tabindex="0" aria-label="Station messages" aria-relevant="additions"></div>
       <button id="stop" hidden>Stop</button>
       <button id="retry" class="primary" hidden>Retry question</button>
     </section>
@@ -61,12 +62,15 @@
       </div>
     </div>
     <form>
-      <input id="prompt" aria-label="Prompt" placeholder="Ask a question…" value="Why is the sky blue?" maxlength="400" autocomplete="off" required>
-      <button aria-label="Send prompt" title="Send prompt (Enter)" type="submit"><svg viewBox="0 0 24 24"><path d="M12 21V3M4 11l8-8 8 8" stroke-width="3"/></svg></button>
+      <input id="prompt" dir="auto" aria-label="Prompt" placeholder="Ask a question…" value="Why is the sky blue?" maxlength="400" autocomplete="off" required>
+      <button aria-label="Send prompt" title="Send prompt (Enter)" type="submit"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 21V3M4 11l8-8 8 8" stroke-width="3"/></svg></button>
     </form>
   </div>
-  <dialog>
-    <div class="row"><h2>Token Station</h2><button id="close" aria-label="Close">×</button></div>
+  <dialog id="helpPanel" aria-labelledby="helpTitle">
+    <div class="row"><h2 id="helpTitle">Token Station</h2><button id="close" aria-label="Close">×</button></div>
+    <div class="preferences"><label class="language"><span>Language</span><select data-language><option lang="en" value="en">English</option><option lang="es" value="es">Español</option></select></label>
+      <label class="motion"><input type="checkbox" id="reduceMotion">Reduce motion</label>
+    </div>
     <p>Send a prompt, then follow its glowing words through the gate. Collect every word, then jump into the floating book in Memory Grove to read it.</p>
     <p>Jump from the glowing circle on the first bridge to climb the neurons. Jump again to advance, or aim toward a connected neuron to choose a branch.</p>
     <p>Jump off an edge for a burst of thrust. Hold jump to rise, then release to descend and recharge. Fall into the clouds and you’ll ride a white signal through the teal pipes back to the station.</p>
@@ -74,9 +78,10 @@
     <p><b>Defend the signal (G)</b> replays your latest SmolLM2 answer or a recorded example. Follow the OpenAI drone. Land on its pad to intercept it or restore the signal. Tap jump without steering to follow the shortest path.</p>
     <p>LLMs predict a token from the context, append it, then predict again. The white pulses represent information moving through the network. A single broken neuron stopping the entire answer is a game rule.</p>
     <div class="controls">
-      <div>Walk <b>WASD / arrows</b></div><div>Look around <b>Drag</b></div>
+      <div>Walk <b>WASD / arrows</b></div><div>Look around <b>Drag or I J K L</b></div>
       <div>Jump / fly <b>Tap / hold Space</b></div><div>Talk or inspect <b>E</b></div>
       <div>Type a prompt <b>Enter</b></div><div>Return to station <b>R</b></div>
+      <div>Center view <b>C</b></div><div>Controls and route <b>H</b></div>
     </div>
     <p id="touchHelp">Use the left stick to move. Drag the world to look around. Tap the arrow to hop or hold it to fly.</p>
     <h3>Discoveries</h3>
@@ -92,32 +97,33 @@
         <div class="passLine"><i></i> Token Station</div>
         <h2 id="passTitle">Boarding pass</h2>
       </div>
-      <button id="dismissBoard" type="button" aria-label="Close boarding pass">×</button>
+      <div class="boardTools"><label class="language"><span>Language</span><select data-language><option lang="en" value="en">English</option><option lang="es" value="es">Español</option></select></label>
+      <button id="dismissBoard" type="button" aria-label="Close boarding pass">×</button></div>
     </div>
     <p id="crewHint">Players see your nickname, uniform and movement. Keep personal details out of your call sign.</p>
-    <form id="joinForm">
+    <form id="joinForm" aria-describedby="joinError">
       <div id="courierDetails">
       <label for="callsign">Call sign
-        <input id="callsign" name="callsign" placeholder="Choose a nickname" minlength="1" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+        <input id="callsign" dir="auto" name="callsign" placeholder="Choose a nickname" minlength="1" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" required>
       </label>
       <fieldset>
         <legend>Role <span>Appearance only</span></legend>
         <div class="roles">
           <label style="--role:#44fff4">
             <input type="radio" name="role" value="scout" checked>
-            <span><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="11"/><path d="m20 8-3.7 8.3L8 20l3.7-8.3zM12 12l4 4"/></svg>Scout</span>
+            <span><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><circle cx="14" cy="14" r="11"/><path d="m20 8-3.7 8.3L8 20l3.7-8.3zM12 12l4 4"/></svg>Scout</span>
           </label>
           <label style="--role:#69f5a4">
             <input type="radio" name="role" value="healer">
-            <span><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 25 4 15C-2 7 8 0 14 7 20 0 30 7 24 15ZM14 10v8m-4-4h8"/></svg>Healer</span>
+            <span><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><path d="M14 25 4 15C-2 7 8 0 14 7 20 0 30 7 24 15ZM14 10v8m-4-4h8"/></svg>Healer</span>
           </label>
           <label style="--role:#ffb444">
             <input type="radio" name="role" value="tank">
-            <span><svg viewBox="0 0 28 28" aria-hidden="true"><path d="m14 2 10 4v7q0 7-10 13Q4 20 4 13V6zM9 12l5-3 5 3M9 17l5-3 5 3"/></svg>Tank</span>
+            <span><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><path d="m14 2 10 4v7q0 7-10 13Q4 20 4 13V6zM9 12l5-3 5 3M9 17l5-3 5 3"/></svg>Tank</span>
           </label>
           <label style="--role:#bb97ff">
             <input type="radio" name="role" value="engineer">
-            <span><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M12 12a7 7 0 0 1 9-9l-5 5 4 4 5-5a7 7 0 0 1-9 9l-8 8a3 3 0 0 1-4-4z"/><circle cx="6.4" cy="21.6" r=".7"/></svg>Engineer</span>
+            <span><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><path d="M12 12a7 7 0 0 1 9-9l-5 5 4 4 5-5a7 7 0 0 1-9 9l-8 8a3 3 0 0 1-4-4z"/><circle cx="6.4" cy="21.6" r=".7"/></svg>Engineer</span>
           </label>
         </div>
       </fieldset>
@@ -125,7 +131,7 @@
         <canvas width="304" height="352" id="outfit" aria-hidden="true"></canvas>
         <span id="uniformName">Select a team</span>
         <button type="button" id="rotateSuit" title="Turn courier around" aria-label="Turn courier around">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7C1 8 1 16 12 16s11-8 5-9M8 12l4 4-4 4"/></svg>
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M7 7C1 8 1 16 12 16s11-8 5-9M8 12l4 4-4 4"/></svg>
         </button>
       </div>
       </div>
@@ -140,7 +146,7 @@
         <button id="board" class="primary" type="submit">Join crew</button>
       </div>
     </form>
-    <div id="roster"></div>
+    <div id="roster" data-heading="Players here" role="group" aria-label="Players here"></div>
   </dialog>
   <div id="loading"><i></i><span>Arriving at Token Station…</span></div>
   <script type="module" src="./main.js"></script>
