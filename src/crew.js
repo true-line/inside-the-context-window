@@ -6,6 +6,7 @@ import {teamPicker,paint} from './uniform.js';
 import {teams} from './teams.js';
 import {createField} from './field-art.js';
 import {FieldContact,FieldPower,FieldRelay,fieldClock} from './field.js';
+import {playClock} from './presence.js';
 import {START} from './route.js';
 import {t} from './i18n.js';
 
@@ -95,6 +96,19 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
   const point=new T.Vector3(),ray=new T.Raycaster();
   let session,me,timer,target,draft,check=0,checking=false,sending=false,ready,editing=false;
   let reconnecting=false,returnFocus,joinKey='',radioKey,radioParams,announced;
+  const play=playClock(),departing=new Set();
+  function activity(){
+    if(session&&!document.hidden)play.input();
+  }
+  for(const event of ['keydown','pointerdown','input'])window.addEventListener(event,activity,true);
+  window.addEventListener('pointermove',e=>{if(e.buttons)activity();});
+  function idle(){
+    if(!session||!play.expired())return false;
+    leave();
+    boardingActions();
+    toast(t('Disconnected after 5 minutes of inactivity. Select Join to return.'),4500);
+    return true;
+  }
   function joinStatus(key){
     joinKey=key;
     $('joinError').textContent=key?t(key):'';
@@ -174,9 +188,16 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     crew.title=session?t('Crew · {name} · {role}',{name:me.name,role:title(me.role)}):t('Join multiplayer');
     crew.setAttribute('aria-label',session?status+' · '+crew.title:crew.title);
   }
-  function remove(peer){
+  function finish(peer){
+    peer.tag.remove();peer.dispose();departing.delete(peer);
+  }
+  function remove(peer,fade=false){
     if(target===peer){deselect();toast(t('{name} went offline.',{name:peer.name}));}
-    peer.row.remove();peer.tag.remove();peer.field.dispose();peer.dispose();peers.delete(peer.id);
+    peer.row.remove();peer.field.dispose();peers.delete(peer.id);
+    if(!fade||$('reduceMotion').checked||!peer.player.visible){finish(peer);return;}
+    peer.tag.inert=true;peer.speech.hidden=true;
+    peer.departed=performance.now();
+    departing.add(peer);
   }
   function collide(peer,local,now){
     const impact=peer.contact.sample(local,peer.pose,now);
@@ -206,7 +227,10 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
       if(board.open)picker.refresh();
     }
     for(const peer of peers.values()){
-      if(!snapshot.peers.some(p=>p.id===peer.id)){remove(peer);changed=true;}
+      if(!snapshot.peers.some(p=>p.id===peer.id)){
+        const moved=snapshot.peers.some(p=>p.name.toLowerCase()===peer.name.toLowerCase());
+        remove(peer,!moved);changed=true;
+      }
     }
     const waiting=board.open||$('helpPanel').open||document.hidden||document.activeElement===prompt;
     const local=waiting?null:relay.sample(pose()),now=performance.now()/1000;
@@ -240,15 +264,16 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     call('leave',session).catch(()=>{});
     session=undefined;reconnecting=false;
     for(const peer of peers.values())remove(peer);
+    for(const peer of departing)finish(peer);
     me.tag.remove();me.field.dispose();me=undefined;announced=null;incoming.textContent='';
     relay.clear();power.stop();showField();
     setRole(null);setTeam(null);seen.clear();muted.clear();roster();
   }
   async function sync(current){
-    if(session!==current)return;
+    if(session!==current||idle())return;
     let delay;
     try{
-      const snapshot=await call('sync',current,{pose:relay.publish(pose(),performance.now()/1000)});
+      const snapshot=await call('sync',current,{pose:relay.publish(pose(),performance.now()/1000),active:play.poll()});
       if(session!==current)return;
       apply(snapshot);
       if(reconnecting){reconnecting=false;roster();}
@@ -273,7 +298,7 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     joinStatus('');boardingActions();
     if(me){name.value=me.name;form.elements.role.value=me.role;}
     board.showModal?.();
-    if(board.open)picker.open();
+    if(board.open)picker.open(!me);
   }
   function close(){
     picker.close();board.close();
@@ -303,6 +328,7 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
       if(session!==old)return;
       clearTimeout(timer);deselect();
       session={id:result.id,key:result.key??old?.key};reconnecting=false;
+      play.reset();
       me??=badge({player,setRole,setTeam},true);
       identify(me,result);apply(result);roster();
       showField();
@@ -449,7 +475,8 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     const wasActive=power.active;
     advancePower(now);
     if(isRiding()||document.hidden){power.stop();relay.clear();}
-    if(!me)return;
+    if(!me||idle())return;
+    if(m.speed&&!board.open&&!$('helpPanel').open&&!isRiding())activity();
     if(power.active&&m.speed&&!m.air)relay.moved(pose());
     if(wasActive&&!power.active&&!isRiding())depleted();
     showField();
@@ -459,6 +486,12 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
       announced=null;incoming.textContent='';
     }
     camera.updateMatrixWorld();
+    for(const p of departing){
+      const alpha=1-(now-p.departed)/850;
+      if(reduced||alpha<=0){finish(p);continue;}
+      p.fade(alpha);p.tag.style.opacity=String(alpha);
+      project(p,now);
+    }
     for(const p of peers.values()){
       const [,,,angle,speed,air,thrust,returning]=p.pose;
       p.player.visible=!returning;

@@ -1,3 +1,4 @@
+import {idleLimit} from './presence.js';
 import {teams} from './teams.js';
 import {friendly,roles,validName} from './conduct.js';
 
@@ -53,9 +54,14 @@ export async function room(request,db){
   if(op==='team'){
     const member=await membership(request,data.guest);
     if(!member)return error('Reload to check your team.');
-    const saved=await sql('SELECT team,picked_at FROM team_memberships WHERE member=?',member).first();
+    const saved=await sql('SELECT team,picked_at,name,role FROM team_memberships WHERE member=?',member).first();
     const {cutoff,nextSunday,refreshIn}=teamWindow(now);
-    return reply({team:saved?.team??null,canPick:!saved||saved.picked_at<cutoff,nextSunday,refreshIn,
+    // Existing players may still have an active courier from before the migration.
+    let profile=saved?.name?{name:saved.name,role:saved.role}:null;
+    if(saved&&!profile)profile=await sql(
+      'SELECT name,role FROM couriers WHERE member=? AND seen>? AND played>? ORDER BY seen DESC LIMIT 1',
+      member,now-visible,now-idleLimit).first();
+    return reply({profile,team:saved?.team??null,canPick:!saved||saved.picked_at<cutoff,nextSunday,refreshIn,
       account:!!request.headers.get('oai-authenticated-user-id')});
   }
   const joining=op==='join';
@@ -63,21 +69,21 @@ export async function room(request,db){
   const key=joining?crypto.randomUUID():data.key;
   if(!uuid(key)||!uuid(id))return expired();
   const hash=await sessionHash(key);
-  const auth=[id,hash,now-ttl];
-  const player='id=? AND session_hash=? AND seen>?';
   if(op==='leave'){
-    await sql('DELETE FROM couriers WHERE '+player,...auth).run();
+    await sql('DELETE FROM couriers WHERE id=? AND session_hash=?',id,hash).run();
     return reply({left:true});
   }
+  const auth=[id,hash,now-ttl,now-idleLimit];
+  const player='id=? AND session_hash=? AND seen>? AND played>?';
   if(op==='say'){
     if(!uuid(data.to)||data.to===id)return error('Select another courier.');
     const message=data.robot;
     if (('text' in data) || !friendly(message)) return error('Only friendly robot messages without contact details can be sent.');
     const sent=await sql(`INSERT INTO transmissions(sender,recipient,body,sent)
       SELECT id,?,?,? FROM couriers WHERE ${player}
-      AND EXISTS (SELECT 1 FROM couriers WHERE id=? AND seen>?)
+      AND EXISTS (SELECT 1 FROM couriers WHERE id=? AND seen>? AND played>?)
       AND NOT EXISTS (SELECT 1 FROM transmissions WHERE sender=? AND sent>?)
-      RETURNING id`,data.to,message,now,...auth,data.to,now-visible,id,now-2000).first();
+      RETURNING id`,data.to,message,now,...auth,data.to,now-visible,now-idleLimit,id,now-2000).first();
     if(!sent)return error('Wait a moment and check that your teammate is online.',409);
     return reply({sent:true});
   }
@@ -93,32 +99,44 @@ export async function room(request,db){
     const member=await membership(request,data.guest);
     if(!member)return error('Reload to choose your team.');
     const {cutoff}=teamWindow(now);
-    const fields=[name,name.toLowerCase(),role,pose,now];
+    const nameKey=name.toLowerCase();
+    const fields=[name,nameKey,role,pose,now,now];
     // D1 runs this batch as one transaction. Check the lock at write time
     // so two tabs cannot both claim a first pick or a Sunday switch.
     const allowed=`NOT EXISTS (SELECT 1 FROM team_memberships
       WHERE member=? AND team<>? AND picked_at>=?)`;
     const lock=[member,team,cutoff];
-    statements.push(sql('DELETE FROM couriers WHERE seen<=?',now-ttl));
+    statements.push(sql('DELETE FROM couriers WHERE seen<=? OR played<=?',now-ttl,now-idleLimit));
+    // Only the same member can replace a live name, even in a full room.
+    // A fresh ID and key isolate the new session from old messages and late leaves.
     statements.push(joining?
-      sql(`INSERT OR IGNORE INTO couriers(id,session_hash,name,name_key,role,pose,seen,member)
-        SELECT ?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM couriers)<12 AND ${allowed}
-        RETURNING name,role`,id,hash,...fields,member,...lock):
-      sql(`UPDATE OR IGNORE couriers SET name=?,name_key=?,role=?,pose=?,seen=?
+      sql(`INSERT OR REPLACE INTO couriers(id,session_hash,name,name_key,role,pose,seen,played,member)
+        SELECT ?,?,?,?,?,?,?,?,? WHERE ${allowed} AND (
+          EXISTS (SELECT 1 FROM couriers WHERE name_key=? AND member=?) OR (
+            NOT EXISTS (SELECT 1 FROM couriers WHERE name_key=?)
+            AND (SELECT COUNT(*) FROM couriers WHERE member=?)<2
+            AND (SELECT COUNT(*) FROM couriers)<12))
+        RETURNING name,role`,id,hash,...fields,member,...lock,nameKey,member,nameKey,member):
+      sql(`UPDATE OR IGNORE couriers SET name=?,name_key=?,role=?,pose=?,seen=?,played=?
         WHERE ${player} AND member=? AND ${allowed} RETURNING name,role`,...fields,...auth,member,...lock));
     // A rejected name, full room or invalid session must never spend a pick.
-    statements.push(sql(`INSERT INTO team_memberships(member,team,picked_at)
-      SELECT member,?,? FROM couriers WHERE id=? AND session_hash=? AND member=? AND name=? AND role=? AND seen=?
-      ON CONFLICT(member) DO UPDATE SET team=excluded.team,picked_at=excluded.picked_at
-      WHERE team<>excluded.team AND picked_at<?`,team,now,id,hash,member,name,role,now,cutoff));
+    statements.push(sql(`INSERT INTO team_memberships(member,team,picked_at,name,role)
+      SELECT member,?,?,name,role FROM couriers WHERE id=? AND session_hash=? AND member=? AND name=? AND role=? AND seen=?
+      ON CONFLICT(member) DO UPDATE SET name=excluded.name,role=excluded.role,team=excluded.team,
+        picked_at=CASE WHEN team=excluded.team THEN picked_at ELSE excluded.picked_at END
+      WHERE team=excluded.team OR picked_at<?`,team,now,id,hash,member,name,role,now,cutoff));
   }else if(op==='sync'){
-    statements.push(sql('UPDATE couriers SET pose=?,seen=? WHERE '+player+' RETURNING name,role',pose,now,...auth));
+    // Older clients omit active. Count their movement, never an idle heartbeat.
+    statements.push(sql(`UPDATE couriers SET pose=?,seen=?,
+      played=CASE WHEN ? OR (? AND pose<>?) THEN ? ELSE played END
+      WHERE ${player} RETURNING name,role`,pose,now,Number(data.active===true),
+      Number(data.active===undefined),pose,now,...auth));
   }else return error('Unknown action.');
 
   const result=await db.batch([...statements,
     sql(`SELECT c.id,c.name,c.role,c.pose,c.seen,m.team FROM couriers c
       LEFT JOIN team_memberships m ON m.member=c.member
-      WHERE c.seen>? AND EXISTS (SELECT 1 FROM couriers WHERE ${player}) ORDER BY c.id`,now-visible,...auth),
+      WHERE c.seen>? AND c.played>? AND EXISTS (SELECT 1 FROM couriers WHERE ${player}) ORDER BY c.id`,now-visible,now-idleLimit,...auth),
     sql(`SELECT id,sender,body,sent FROM transmissions WHERE recipient=? AND sent>?
       AND EXISTS (SELECT 1 FROM couriers WHERE ${player}) ORDER BY sent`,id,now-bubbleLife,...auth),
     sql('DELETE FROM transmissions WHERE sent<=?',now-bubbleLife)
@@ -130,6 +148,9 @@ export async function room(request,db){
     const saved=await sql('SELECT team,picked_at FROM team_memberships WHERE member=?',member).first();
     if(saved&&saved.team!==data.team&&saved.picked_at>=teamWindow(now).cutoff){
       return reply({error:'Your team is locked until next Sunday (UTC).',locked:true},409);
+    }
+    if(joining&&(await sql('SELECT COUNT(*) AS count FROM couriers WHERE member=?',member).first()).count>=2){
+      return error('Two couriers are active. Rejoin by name or leave one first.',409);
     }
     return error('Name taken or station full. Try another name or play solo.',409);
   }
