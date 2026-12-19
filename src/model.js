@@ -3,6 +3,14 @@
 let worker;
 let active;
 
+// Ordered by the model's three allowed intents: chat, question, command.
+export const radioPhrases = {
+  scout: ['Scout ping · ', 'Sonar pulse · ', 'Beacon relay · '],
+  healer: ['Medic pulse · ', 'Vitals ping · ', 'Medic relay · '],
+  tank: ['Armor ping · ', 'Shield pulse · ', 'Tank relay · '],
+  engineer: ['Servo chirp · ', 'System ping · ', 'Circuit relay · '],
+};
+
 export function cancel() {
   worker?.terminate();
   worker = undefined;
@@ -28,6 +36,21 @@ export function replyPrefixes(tokenizer, ids, answer) {
 
 export async function ask(prompt, history = [], onStatus, onText, onTokens) {
   if (active) cancel();
+  return run({ prompt, history: history.slice(-6) }, onStatus, onText, onTokens);
+}
+
+export async function rewrite(text, role, onStatus) {
+  if (active) throw new Error('Wait for the current reply to finish.');
+  if (!Object.hasOwn(radioPhrases, role)) throw new Error('Choose a robot role.');
+  if (!text.trim()) throw new Error('Enter a radio message.');
+  const label = await run({ kind: 'rewrite', text }, onStatus);
+  if (label === 'toxic') throw new Error('Radio filter flagged this message. Please rephrase it.');
+  const phrase = radioPhrases[role][['chat', 'question', 'command'].indexOf(label)];
+  if (!phrase) throw new Error('Could not check this message. Try again.');
+  return phrase + text;
+}
+
+function run(input, onStatus, onText, onTokens) {
   worker ??= new Worker('./inference.js', { type: 'module' });
   return new Promise((resolve, reject) => {
     const job = active = { reject };
@@ -57,6 +80,6 @@ export async function ask(prompt, history = [], onStatus, onText, onTokens) {
       }
     };
     watch();
-    worker.postMessage({ prompt, history: history.slice(-6) });
+    worker.postMessage(input);
   });
 }

@@ -1,3 +1,5 @@
+import {room} from './room.js';
+
 // Check whether Sites authenticates outbound calls. Never pass through the
 // visitor's request, credentials or prompt, even when a key is configured.
 async function probe(path, method) {
@@ -27,10 +29,14 @@ async function probe(path, method) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname !== '/api/access') return env.ASSETS.fetch(request);
+    if (!['/api/access','/api/room'].includes(url.pathname)) return env.ASSETS.fetch(request);
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
     const origin = request.headers.get('Origin');
     if (origin && origin !== url.origin) return new Response(null, { status: 403 });
+    if (url.pathname === '/api/room') {
+      try { return await room(request, env.DB); }
+      catch { return Response.json({ error:'Station connection interrupted.' }, { status:503 }); }
+    }
 
     const [models, responses, chat] = await Promise.all([
       probe('models', 'GET'), probe('responses', 'POST'), probe('chat/completions', 'POST'),

@@ -19,9 +19,52 @@ async function load() {
   });
 }
 
-self.onmessage = async ({ data: { prompt, history } }) => {
+// Constrain SmolLM2 to a single label. The game only adds a radio phrase,
+// so a small model cannot invent new directions, names or dialogue.
+async function radioLabel(message) {
+  const quoted = JSON.stringify(message).replaceAll('<', '\\u003c');
+  const input = `Classify multiplayer chat. Toxic includes insults, profanity, sexual requests and threats.
+Message: "What time?"
+Label:question
+Message: "shut up loser"
+Label:toxic
+Message: "Go left"
+Label:command
+Message: "I will kill you"
+Label:toxic
+Message: "Hello there"
+Label:chat
+Message: ${quoted}
+Label:`;
+  const labels = ['toxic', 'chat', 'question', 'command'];
+  const ids = labels.map(word => {
+    const tokens = generate.tokenizer.encode(word, { add_special_tokens: false });
+    if (tokens.length !== 1) throw new Error('Unsupported radio label');
+    return tokens[0];
+  });
+  const constrain = (_, logits) => {
+    const scores = ids.map(id => logits.data[id]);
+    // Favor a rephrase when the toxic label is close to the best score.
+    scores[0] += 1.5;
+    logits.data.fill(-Infinity);
+    ids.forEach((id, i) => { logits.data[id] = scores[i]; });
+    return logits;
+  };
+  const [result] = await generate(input, {
+    max_new_tokens: 1, do_sample: false, return_full_text: false, logits_processor: [constrain],
+  });
+  return result.generated_text;
+}
+
+self.onmessage = async ({ data }) => {
   try {
     generate ??= await load();
+    if (data.kind === 'rewrite') {
+      self.postMessage({ status: 'SmolLM2 · Checking your message…' });
+      self.postMessage({ answer: await radioLabel(data.text) });
+      return;
+    }
+    const { prompt, history } = data;
     self.postMessage({ status: 'SmolLM2 · Writing an answer…' });
     let text = '';
     const ids = [];
@@ -43,8 +86,10 @@ self.onmessage = async ({ data: { prompt, history } }) => {
     self.postMessage({ answer, tokens: replyPrefixes(generate.tokenizer, ids, answer) });
   } catch (error) {
     console.warn('Local generation failed', error);
-    self.postMessage({ error: generate
-      ? 'SmolLM2 could not finish this answer. Try a shorter prompt.'
-      : 'SmolLM2 could not load. Check your connection and available memory.' });
+    self.postMessage({ error: !generate
+      ? 'SmolLM2 could not load. Check your connection and available memory.'
+      : data.kind === 'rewrite'
+        ? 'Could not check this message. Try again.'
+        : 'SmolLM2 could not finish this answer. Try a shorter prompt.' });
   }
 };

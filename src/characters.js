@@ -106,6 +106,87 @@ function jetpack(body,{ball,rod,box,enamel,lit}) {
   }
 }
 
+const roleColors={scout:0x44fff4,healer:0x69f5a4,tank:0xffb444,engineer:0xbb97ff}
+
+// One lit batch covers both status displays. The helmet mount follows head motion.
+function equipment(kit,body,helmet){
+  const {box,rod,add,lit,enamel}=kit
+  let role=null,mount,display
+  function setRole(next){
+    if(typeof next!=='string'||!Object.hasOwn(roleColors,next))next=null
+    if(next===role)return
+    if(role){
+      for(const group of [mount,display]){
+        group.removeFromParent()
+        for(const mesh of group.children)mesh.geometry.dispose()
+      }
+      mount=display=null
+    }
+    role=next
+    if(!role)return
+    const color=roleColors[role]
+    mount=joint(helmet)
+    display=joint(body)
+    for(const s of [-1,1]){
+      const z=s>0?.147:-.315
+      add(display,new T.BoxGeometry(.143,.136,.013).translate(0,.15,z),navy,lit)
+      const mark=(x,y,w,h,a=0)=>add(display,
+        new T.BoxGeometry(w,h,.006).rotateZ(a).translate(x,y+.15,z+s*.01),color,lit)
+      if(role==='healer'){
+        mark(0,0,.102,.032);mark(0,0,.032,.102)
+      }else if(role==='engineer'){
+        mark(0,0,.072,.072,PI/4)
+      }else{
+        for(const side of [-1,1]){
+          if(role==='tank'){
+            mark(side*.035,.012,.024,.066)
+            mark(side*.019,-.029,.024,.058,side*-1)
+          }else{
+            for(const y of [-.021,.021])mark(side*.022,y,.055,.021,-side*.49)
+          }
+        }
+        if(role==='tank')mark(0,.035,.092,.021)
+      }
+    }
+    if(role==='healer'){
+      // A hovering medical beacon with a cross facing either approach.
+      add(mount,new T.TorusGeometry(.205,.014,6,28).rotateX(PI/2),color,lit)
+      box(mount,navy,0,0,0,.132,.119,.032,.014,enamel)
+      add(mount,new T.BoxGeometry(.102,.033,.044),color,lit)
+      add(mount,new T.BoxGeometry(.033,.102,.044),color,lit)
+    }else if(role==='engineer'){
+      // The inspection wheel rotates between the two antennae.
+      rod(mount,navy,[0,0,-.022],[0,0,.022],.071,.071,enamel)
+      for(let i=0;i<8;i++){
+        const a=i*PI/4
+        add(mount,new T.BoxGeometry(.036,.04,.045).translate(0,.076,0).rotateZ(-a),color,lit)
+      }
+      rod(mount,color,[0,0,-.026],[0,0,.026],.059,.059,lit)
+      rod(mount,navy,[0,0,-.03],[0,0,.03],.029,.029,enamel,6)
+    }else for(const s of [-1,1]){
+      if(role==='scout'){
+        for(const y of [.003,.071]){
+          box(mount,navy,s*.277,y,0,.054,.179,.056,.018,enamel,-s*.7)
+          box(mount,color,s*.283,y+.01,0,.027,.14,.065,.011,lit,-s*.7)
+        }
+      }else{
+        box(mount,navy,s*.222,0,0,.132,.252,.245,.047,enamel,s*.12)
+        box(mount,color,s*.229,.016,0,.119,.124,.257,.033,lit,s*.12)
+        box(mount,navy,s*.273,.016,0,.045,.092,.157,.017,enamel,s*.12)
+      }
+    }
+    kit.finish()
+    update(0)
+  }
+  function update(t){
+    if(role==='healer')mount.position.y=.282+.012*sin(3*t)
+    if(role==='engineer'){mount.position.set(0,.302,.006);mount.rotation.z=t*1.72}
+    if(role==='scout')mount.rotation.x=.16*sin(4*t)
+    if(role==='tank')mount.position.y=.009*sin(3*t)
+  }
+  return {setRole,update}
+}
+
 function courier(kit) {
   const {ball,box,rod,line,enamel,lit}=kit
   const player = new T.Group()
@@ -172,8 +253,10 @@ function courier(kit) {
     box(body,brass,s*.15,.147,-.2,.021,.08,.075,.009,enamel)
   }
   const exhaust=jetpack(body,kit)
+  const gear=equipment(kit,body,helmet)
   let phase=0, run=0, air=0, boost=0, tuck=0
   function update(t,dt,speed,jump,thrust,returning){
+    gear.update(t)
     run = T.MathUtils.damp(run,speed,14,dt)
     air = T.MathUtils.damp(air,jump?1:0,18,dt)
     boost = T.MathUtils.damp(boost,thrust&&!returning?1:0,16,dt)
@@ -193,7 +276,7 @@ function courier(kit) {
       knee.rotation.x=(Math.max(0,s*cos(phase))*.82*run+.44*air)*free+(.68+.19*kick)*boost+1.59*tuck
     }
   }
-  return {player,update}
+  return {player,update,setRole:gear.setRole}
 }
 
 // Sew a sequence of rings, optionally opening a wedge in the front for the cape.
@@ -444,11 +527,38 @@ export function createCharacters() {
   kit.finish()
   return {
     player:astronaut.player,
+    setRole:astronaut.setRole,
     princess:claude.princess,
     // Time and frame delta are in seconds. Speed is a fraction of full stride.
     animate(t,dt,speed=0,jump=false,talking=false,thrust=false,returning=false) {
       astronaut.update(t,dt,speed,jump,thrust,returning)
       claude.update(t,dt,talking)
+    }
+  }
+}
+
+export function createPeer(){
+  const kit=workshop()
+  const {player,update,setRole}=courier(kit)
+  kit.finish()
+  // Track only this rig's resources. Name tags and other scene attachments
+  // added by the caller have their own lifetime.
+  const owned=new Set()
+  player.traverse(node=>{
+    if(!node.isMesh)return
+    owned.add(node.geometry).add(node.material)
+    if(node.isInstancedMesh)owned.add(node)
+  })
+  return {
+    player,setRole,
+    animate(t,dt,speed=0,jump=false,talking=false,thrust=false,returning=false){
+      update(t,dt,speed,jump,thrust,returning)
+    },
+    dispose(){
+      player.removeFromParent()
+      setRole(null)
+      for(const resource of owned)resource.dispose()
+      owned.clear()
     }
   }
 }

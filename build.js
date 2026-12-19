@@ -1,5 +1,5 @@
 import {build} from 'esbuild';
-import {copyFileSync, mkdirSync} from 'node:fs';
+import {copyFileSync, cpSync, mkdirSync} from 'node:fs';
 const site=process.argv.includes('--site');
 const outdir=site?'dist/client':'dist';
 mkdirSync(outdir,{recursive:true});
@@ -11,7 +11,9 @@ for(const ext of ['mjs','wasm']){
 for(const file of ['index.html','style.css'])copyFileSync('src/'+file,outdir+'/'+file);
 if(site){
   mkdirSync('dist/server',{recursive:true});
-  copyFileSync('src/server.js','dist/server/index.js');
+  await build({entryPoints:['src/server.js'],outfile:'dist/server/index.js',bundle:true,
+    format:'esm',platform:'browser',target:'es2022',minify:true});
+  cpSync('drizzle','dist/drizzle',{recursive:true});
 }
 if(process.argv.includes('--serve')){
   const {spawn}=await import('node:child_process');
