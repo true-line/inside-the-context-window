@@ -40,6 +40,9 @@ p{margin:14px 0;color:#dce5fa}
 b,#speaker{color:var(--cyan)}
 #route{line-height:1.75;margin:5px 0}
 #modelInfo{font-size:14px;color:#c3cfe4}
+#check{width:100%;margin-bottom:12px}
+#report{font-size:14px;white-space:pre-line;user-select:text;color:var(--cyan)}
+#resume{margin-left:auto}
 #close,#minimize{border:none;background:#ffffff18;font-size:22px;width:32px}
 #panel{width:min(100%,620px);padding:14px 18px}
 #messages{max-height:22dvh;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;user-select:text;margin:6px 0;scrollbar-width:thin}

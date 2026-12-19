@@ -51,7 +51,9 @@
     <h3>Discoveries</h3>
     <div id="route"></div>
     <p id="modelInfo"></p>
-    <div class="row"><button id="change">Model settings</button><button id="resume" class="primary">Resume</button></div>
+    <button id="check" hidden>Check OpenAI access</button>
+    <p id="report" role="status" hidden></p>
+    <div class="row"><button id="change" hidden>Model settings</button><button id="resume" class="primary">Resume</button></div>
   </dialog>
   <div id="loading"><i></i><span>Arriving at Token Station…</span></div>
   <script type="module" src="./main.js"></script>

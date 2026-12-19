@@ -15,6 +15,7 @@ import {tokens} from './tokens.js';
 import {princess as npc,track} from './route.js';
 import {Motion} from './movement.js';
 import {ask,cancel} from './model.js';
+import {checkAccess,localModelEnabled} from './access.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('world'),prompt=$('prompt'),form=prompt.form,help=document.querySelector('dialog');
@@ -60,7 +61,8 @@ words.spawn(prompt.value);
 
 let time=0, yaw=0, pitch=0, moved=false, sound=true, audio,controls=new Set(),ahead=0,side=0;
 let entry;
-let pending='',mode='',status='',busy=false,turns=[],live='',job=0,view='',interaction='',talkUntil=0;
+const localModel=localModelEnabled(window.location.search);
+let pending='',mode=localModel?'':'explore',status='',busy=false,turns=[],live='',job=0,view='',interaction='',talkUntil=0;
 let activePrompt='',collected=0,toastTimer=0,visitedCastle=false;
 function note(n=0,delay=0,duration=.42){
   if(!sound||!window.AudioContext)return;
@@ -139,7 +141,7 @@ function score(){
 function start(text){
   pulseUntil=time+3;
   entry={prompt:text};
-  activePrompt=text;pending='';prompt.value='';prompt.placeholder='Ask a follow-up…';
+  activePrompt=text;pending='';prompt.value='';prompt.placeholder=localModel?'Ask a follow-up…':'Start another word trail…';
   words.spawn(text);words.launch(time);collected=0;score();melody();
   toast(m.z<-4.5?'A new trail is on the rails. Return home to follow it.':'Follow the glowing words through the gate');
 }
@@ -156,7 +158,7 @@ $('explore').onclick=()=>{
   halt();mode='explore';cancel();pending='';status='';hidePanel();
   toast('Explore mode · Turn on replies in the help menu');
 };
-$('download').onclick=()=>{
+if(localModel)$('download').onclick=()=>{
   mode='ai';hidePanel();
   if(pending){request(pending);pending=''}
   else toast('Send a prompt to start the model');
@@ -178,12 +180,30 @@ function showHelp(){
     row.textContent=(a.collected?'✓  ':'◇  ')+a.name+' · '+['first left','second right','jump from the first bridge','end of the line'][i];
     $('route').appendChild(row);
   });
-  $('modelInfo').textContent=mode==='ai'?'SmolLM2 · Local replies can be inaccurate. The last three exchanges provide context.':'Explore at your own pace. Turn on local AI for answers as you walk.';
+  $('modelInfo').textContent=!localModel?'Explore mode · Your prompts become trails and books. AI replies are off.':
+    mode==='ai'?'SmolLM2 · Local replies can be inaccurate. The last three exchanges provide context.':'Explore at your own pace. Turn on local AI for answers as you walk.';
   help.showModal();
 }
 $('help').onclick=showHelp;
 $('resume').onclick=$('close').onclick=()=>help.close();
-$('change').onclick=()=>{help.close();settings()};
+$('change').hidden=!localModel;
+if(localModel)$('change').onclick=()=>{help.close();settings()};
+if(import.meta.sites){
+  const check=$('check'),report=$('report');
+  check.hidden=false;
+  check.onclick=async()=>{
+    check.disabled=true;
+    report.hidden=false;
+    report.textContent='Checking OpenAI access without sending a prompt…';
+    try{report.textContent=await checkAccess()}
+    catch{report.textContent='Could not reach the Site’s access check. Reload and try again.'}
+    finally{check.disabled=false;report.scrollIntoView({block:'nearest'})}
+  };
+  if(new URLSearchParams(window.location.search).get('checkOpenAI')==='1'){
+    showHelp();
+    check.click();
+  }
+}
 function home(){
   m.reset();score();yaw=pitch=0;moved=false;player.rotation.y=m.face;
   if(view!=='mode')hidePanel();

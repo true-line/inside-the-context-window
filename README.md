@@ -30,7 +30,15 @@ Open http://127.0.0.1:3000 in a WebGL 2 browser. `npm run build` generates a sta
 | Return to station | R or the home icon |
 | Route and model settings | H or the question mark |
 
+## Check OpenAI access on ChatGPT Sites
+
+The default game starts each trail immediately with replies off. Prompts, books and progress stay in the tab. Run `npm run build:site` for the server-backed version, with assets in `dist/client` and the Worker in `dist/server/index.js`. The static build omits the access check.
+
+In the hosted game, press **H → Check OpenAI access** or open `/?checkOpenAI=1`. The page checks for the ChatGPT widget’s `window.openai.sendFollowUpMessage` function without invoking it. The server reports whether Sites supplied a visitor identity and whether `OPENAI_API_KEY` is set. It calls the OpenAI model list and sends empty JSON objects to Responses and Chat Completions. It supplies no authorization header, forwards no visitor data and requests no generation. The results show whether these requests were authenticated. Even a successful model list does not establish who would pay for generation.
+
 ## Local model
+
+Open `/?localModel=1` to enable the original model choices for this tab. For local development, use [the flagged build](http://127.0.0.1:3000/?localModel=1).
 
 Choose **Explore only** for the 3D world without inference. **Load model** starts an optional first download of about 390 MB including ONNX Runtime and [SmolLM2-360M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct). The browser requests model assets from Hugging Face. User text stays in this tab. Replies stream from a WebAssembly worker with the last three exchanges for context and a 128-token generation limit. The small model can be inaccurate. The visible tiles group words and punctuation for gameplay independently of the model tokenizer.
 
