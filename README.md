@@ -2,6 +2,10 @@
 
 Token Station is a 3D railway in a language model. Write a prompt, follow its words through the gate and take the side bridges to Memory Grove and Lens Lookout. The last six completed trails become books you can reopen in the grove. A new question starts another trail without resetting the world.
 
+
+https://github.com/user-attachments/assets/2288dfe2-8c3b-4604-bf57-3ecf1879a723
+
+
 ## Language and accessibility
 
 [Play Token Station](https://token-station.true-line.ai). Choose English or Spanish on the boarding pass or in Help (**H**). A link with `?lang=es` or `?lang=en` takes priority over your saved choice, then the browser language. The interface, station signs and built-in guide switch during play. Team and place names, player messages and saved answers stay as written. The recorded defense example is in English. SmolLM2 and robot chat work best in English.
