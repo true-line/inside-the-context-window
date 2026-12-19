@@ -5,7 +5,7 @@ import {rewrite,cancel} from './model.js';
 import {teamPicker,paint} from './uniform.js';
 import {teams} from './teams.js';
 import {createField} from './field-art.js';
-import {FieldContact,FieldPower} from './field.js';
+import {FieldContact,FieldPower,FieldRelay,fieldClock} from './field.js';
 import {START} from './route.js';
 import {t} from './i18n.js';
 
@@ -49,7 +49,12 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
   const guest=guestKey();
   const picker=teamPicker(renderer,()=>call('team',null,{guest}));
   const field=$('field'),meter=$('fieldPower'),power=new FieldPower();
-  let nextHit=0,lastCharge=performance.now();
+  const relay=new FieldRelay();
+  const advancePower=fieldClock(power,document,()=>{
+    if(document.hidden)relay.clear();
+    showField();
+  });
+  let nextHit=0;
   function showField(){
     if(field.hidden!==!me)field.hidden=!me;
     const enabled=String(power.active);
@@ -70,7 +75,7 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     toast(t('Field empty · Recharging'),1400);
   }
   function toggleField(){
-    if(!me||board.open||isRiding())return;
+    if(!me||board.open||isRiding()||document.hidden)return;
     if(!power.active&&!power.ready){toast(t('Recharge the field to 34%'),1300);return;}
     power.toggle();
     showField();
@@ -185,6 +190,7 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
       toast(t('{name} pushed you',{name:peer.name}),1200);
     }else{
       if(!power.active)return;
+      relay.contact(local,now);
       me.field.impact();
       toast(impact.kind==='block'?t('Fields canceled out'):t('You pushed {name}',{name:peer.name}),1200);
       power.drain(1.2);
@@ -203,7 +209,7 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
       if(!snapshot.peers.some(p=>p.id===peer.id)){remove(peer);changed=true;}
     }
     const waiting=board.open||$('helpPanel').open||document.hidden||document.activeElement===prompt;
-    const local=waiting?null:pose(),now=performance.now()/1000;
+    const local=waiting?null:relay.sample(pose()),now=performance.now()/1000;
     for(const data of snapshot.peers){
       let p=peers.get(data.id);
       if(!p){
@@ -235,14 +241,14 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     session=undefined;reconnecting=false;
     for(const peer of peers.values())remove(peer);
     me.tag.remove();me.field.dispose();me=undefined;announced=null;incoming.textContent='';
-    power.stop();showField();
+    relay.clear();power.stop();showField();
     setRole(null);setTeam(null);seen.clear();muted.clear();roster();
   }
   async function sync(current){
     if(session!==current)return;
     let delay;
     try{
-      const snapshot=await call('sync',current,{pose:pose()});
+      const snapshot=await call('sync',current,{pose:relay.publish(pose(),performance.now()/1000)});
       if(session!==current)return;
       apply(snapshot);
       if(reconnecting){reconnecting=false;roster();}
@@ -441,12 +447,10 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
   function update(time,dt){
     const now=performance.now();
     const wasActive=power.active;
-    if(isRiding()||document.hidden)power.stop();
-    // The simulation caps frame time for physics. Slow frames must still
-    // spend a full second of energy per second of field use.
-    power.update((now-lastCharge)/1000);
-    lastCharge=now;
+    advancePower(now);
+    if(isRiding()||document.hidden){power.stop();relay.clear();}
     if(!me)return;
+    if(power.active&&m.speed&&!m.air)relay.moved(pose());
     if(wasActive&&!power.active&&!isRiding())depleted();
     showField();
     const reduced=$('reduceMotion').checked;

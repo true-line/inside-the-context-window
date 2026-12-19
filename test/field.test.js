@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FieldPower,FieldContact} from '../src/field.js';
+import {FieldPower,FieldContact,FieldRelay,fieldClock} from '../src/field.js';
 import {Motion} from '../src/movement.js';
 import {track} from '../src/route.js';
 
@@ -82,4 +82,50 @@ test('slide distance is frame independent, respects platform edges and cannot st
     m.jump();m.shove(0,1);
     assert.equal(m.impulse,null);
   }
+});
+
+test('hidden time recharges the field without any animation frames',t=>{
+  let now=0;
+  t.mock.method(performance,'now',()=>now);
+  const doc=new EventTarget(),power=new FieldPower();
+  const advance=fieldClock(power,doc,()=>{});
+  power.toggle();
+  now=2500;advance(now);
+  now=3000;doc.hidden=true;doc.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(power.active,false);
+  assert.equal(power.percent,50);
+  now+=10000;doc.hidden=false;doc.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(power.percent,100);
+  power.toggle();
+  advance(now+600);
+  assert.equal(power.percent,90);
+});
+
+test('previously sent, stale and discarded field contacts cannot be replayed',()=>{
+  const relay=new FieldRelay();
+  const sent=pose(-1,0,true,1),hit=pose(-.7,0,true,1),idle=pose(-.7,0);
+  relay.publish(sent,0);
+  relay.contact(sent,.01);
+  assert.deepEqual(relay.publish(idle,.2),idle);
+  relay.contact(hit,.3);
+  assert.deepEqual(relay.publish(idle,2),idle);
+  relay.moved(hit);
+  relay.contact(hit,2.1);
+  relay.clear();
+  assert.deepEqual(relay.publish(idle,2.2),idle);
+  assert.deepEqual(relay.sample(pose(-.7,0,true)),pose(-.7,0,true));
+});
+
+test('a run between polls counts on both clients and its speed is sent only once',()=>{
+  const relay=new FieldRelay(),sender=new FieldContact(),recipient=new FieldContact();
+  const start=pose(-1.3,0,true),end=pose(-.9,0,true),target=pose(0,0);
+  sender.sample(start,target,0);
+  recipient.sample(target,relay.publish(start,0),0);
+  relay.moved(pose(-.9,0,true,1));
+  const sent=relay.publish(end,.15);
+  assert.equal(recipient.sample(target,sent,.15)?.kind,'hit');
+  const local=relay.sample(end);
+  assert.equal(sender.sample(local,target,.2)?.kind,'push');
+  relay.contact(local,.2);
+  assert.deepEqual(relay.publish(end,.3),end);
 });

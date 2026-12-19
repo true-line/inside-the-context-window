@@ -26,7 +26,54 @@ export class FieldPower{
   }
 }
 
+// Animation frames can stop completely between the two visibility events.
+export function fieldClock(power,doc,onChange){
+  let last=performance.now();
+  function advance(now){
+    power.update((now-last)/1000);
+    last=now;
+  }
+  doc.addEventListener('visibilitychange',()=>{
+    advance(performance.now());
+    if(doc.hidden)power.stop();
+    onChange();
+  });
+  return advance;
+}
+
 // Samples are [x, y, z, facing, speed, airborne, thrust, returning, field].
+// A short run can start and stop entirely between two polls. Keep its speed
+// only at that same grounded endpoint, never through a jump or warp.
+function movingPose(pose,run){
+  if(run?.[4]&&run[8]&&!run[5]&&!run[7]&&pose[8]&&!pose[4]&&!pose[5]&&!pose[7]&&
+      run[0]===pose[0]&&run[1]===pose[1]&&run[2]===pose[2])return run;
+  return pose;
+}
+
+// A sync response may arrive after the courier has moved beyond the pose
+// sent with its request. Preserve the actual contact for one publication.
+export class FieldRelay{
+  clear(){
+    this.sent=this.run=this.pending=null;
+  }
+  moved(pose){
+    this.run=pose;
+  }
+  sample(pose){
+    return movingPose(pose,this.run??this.sent);
+  }
+  contact(pose,now){
+    if(!this.sent?.every((v,i)=>v===pose[i]))this.pending={pose,now};
+  }
+  publish(pose,now){
+    const pending=this.pending;
+    this.pending=null;
+    this.sent=pending&&now-pending.now<=1.25?pending.pose:movingPose(pose,this.run);
+    this.run=null;
+    return this.sent;
+  }
+}
+
 // Sweep between room updates so two runners cannot pass through one another
 // between polls. A player can publish only their own movement, never a shove.
 export class FieldContact{
