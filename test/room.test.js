@@ -5,6 +5,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {FieldContact,FieldPower,FieldRelay} from '../src/field.js';
 import worker from '../src/server.js';
 import {validName,friendly} from '../src/conduct.js';
+import {idleGrace} from '../src/presence.js';
 
 const origin='https://station.example',pose=[-.62,0,1.33,2.86,0,0,0,0];
 const auth=({id,key})=>({id,key});
@@ -319,8 +320,14 @@ test('heartbeats alone cannot keep a courier, name or seat after five minutes',a
   const {join,request,sync}=setup(t);
   const idle=await join('Nova'),active=await join('Vega');
   const pulse=(player,playing,status=200)=>request({op:'sync',...auth(player),active:playing},status);
+  // The server allows a short grace past the client's five minutes for late polls.
   for(let i=0;i<29;i++){
     now+=10000;
+    await pulse(idle,false);
+    await pulse(active,true);
+  }
+  for(let i=0;i<idleGrace/5000;i++){
+    now+=5000;
     await pulse(idle,false);
     await pulse(active,true);
   }
@@ -331,4 +338,30 @@ test('heartbeats alone cannot keep a courier, name or seat after five minutes',a
   await pulse(idle,true,401);
   const fresh=await join('Nova');
   assert.deepEqual((await sync(active)).peers.map(p=>p.id),[fresh.id]);
+});
+
+test('play reported on the poll after five minutes keeps the courier',async t=>{
+  let now=Date.parse('2026-01-03T00:00:00Z');
+  t.mock.method(Date,'now',()=>now);
+  const {join,request}=setup(t);
+  const late=await join('Nova'),other=await join('Vega');
+  const pulse=(player,playing,status=200)=>request({op:'sync',...auth(player),active:playing},status);
+  for(let i=0;i<30;i++){
+    now+=10000;
+    await pulse(late,false);
+    await pulse(other,true);
+  }
+  // Input just before the client limit arrives a poll later, past five minutes.
+  now+=2000;
+  await pulse(late,true);
+  assert.deepEqual((await pulse(other,true)).peers.map(p=>p.id),[late.id]);
+});
+
+test('couriers saved by an older worker without a play time can still sync',async t=>{
+  const {join,sync,database}=setup(t);
+  const a=await join('Nova'),b=await join('Vega');
+  database.prepare('UPDATE couriers SET played=NULL WHERE id=?').run(a.id);
+  assert.deepEqual((await sync(a)).peers.map(p=>p.id),[b.id]);
+  assert.deepEqual((await sync(b)).peers.map(p=>p.id),[a.id]);
+  assert.notEqual(database.prepare('SELECT played FROM couriers WHERE id=?').get(a.id).played,null);
 });

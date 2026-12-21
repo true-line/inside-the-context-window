@@ -95,7 +95,7 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
   const peers=new Map(),seen=new Set(),muted=new Set();
   const point=new T.Vector3(),ray=new T.Raycaster();
   let session,me,timer,target,draft,check=0,checking=false,sending=false,ready,editing=false;
-  let reconnecting=false,returnFocus,joinKey='',radioKey,radioParams,announced;
+  let reconnecting=false,returnFocus,joinKey='',radioKey,radioParams,announced,joined=false;
   const play=playClock(),departing=new Set();
   function activity(){
     if(session&&!document.hidden)play.input();
@@ -273,7 +273,9 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     if(session!==current||idle())return;
     let delay;
     try{
-      const snapshot=await call('sync',current,{pose:relay.publish(pose(),performance.now()/1000),active:play.poll()});
+      const report=play.poll();
+      const snapshot=await call('sync',current,{pose:relay.publish(pose(),performance.now()/1000),active:report.active});
+      play.ack(report);
       if(session!==current)return;
       apply(snapshot);
       if(reconnecting){reconnecting=false;roster();}
@@ -298,7 +300,7 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
     joinStatus('');boardingActions();
     if(me){name.value=me.name;form.elements.role.value=me.role;}
     board.showModal?.();
-    if(board.open)picker.open(!me);
+    if(board.open)picker.open(!me&&!joined);
   }
   function close(){
     picker.close();board.close();
@@ -328,7 +330,7 @@ export function createCrew({scene,camera,renderer,player,m,setRole,setTeam,clear
       if(session!==old)return;
       clearTimeout(timer);deselect();
       session={id:result.id,key:result.key??old?.key};reconnecting=false;
-      play.reset();
+      play.reset();joined=true;
       me??=badge({player,setRole,setTeam},true);
       identify(me,result);apply(result);roster();
       showField();

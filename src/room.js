@@ -1,4 +1,4 @@
-import {idleLimit} from './presence.js';
+import {serverIdleLimit} from './presence.js';
 import {teams} from './teams.js';
 import {friendly,roles,validName} from './conduct.js';
 
@@ -6,6 +6,8 @@ const ttl=45000, visible=15000, bubbleLife=18000;
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 const error=(message,status=400)=>reply({error:message},status);
 const expired=()=>error('Connection expired. Join again to reconnect.',401);
+// Rows written by a worker from before the played column count from their last sync.
+const played='COALESCE(played,seen)';
 const uuid=value=>typeof value==='string'&&/^[0-9a-f-]{36}$/.test(value);
 const poseLimits=[80,45,90,Math.PI+.01,1,1,1,1,1];
 
@@ -59,8 +61,8 @@ export async function room(request,db){
     // Existing players may still have an active courier from before the migration.
     let profile=saved?.name?{name:saved.name,role:saved.role}:null;
     if(saved&&!profile)profile=await sql(
-      'SELECT name,role FROM couriers WHERE member=? AND seen>? AND played>? ORDER BY seen DESC LIMIT 1',
-      member,now-visible,now-idleLimit).first();
+      `SELECT name,role FROM couriers WHERE member=? AND seen>? AND ${played}>? ORDER BY seen DESC LIMIT 1`,
+      member,now-visible,now-serverIdleLimit).first();
     return reply({profile,team:saved?.team??null,canPick:!saved||saved.picked_at<cutoff,nextSunday,refreshIn,
       account:!!request.headers.get('oai-authenticated-user-id')});
   }
@@ -73,17 +75,17 @@ export async function room(request,db){
     await sql('DELETE FROM couriers WHERE id=? AND session_hash=?',id,hash).run();
     return reply({left:true});
   }
-  const auth=[id,hash,now-ttl,now-idleLimit];
-  const player='id=? AND session_hash=? AND seen>? AND played>?';
+  const auth=[id,hash,now-ttl,now-serverIdleLimit];
+  const player=`id=? AND session_hash=? AND seen>? AND ${played}>?`;
   if(op==='say'){
     if(!uuid(data.to)||data.to===id)return error('Select another courier.');
     const message=data.robot;
     if (('text' in data) || !friendly(message)) return error('Only friendly robot messages without contact details can be sent.');
     const sent=await sql(`INSERT INTO transmissions(sender,recipient,body,sent)
       SELECT id,?,?,? FROM couriers WHERE ${player}
-      AND EXISTS (SELECT 1 FROM couriers WHERE id=? AND seen>? AND played>?)
+      AND EXISTS (SELECT 1 FROM couriers WHERE id=? AND seen>? AND ${played}>?)
       AND NOT EXISTS (SELECT 1 FROM transmissions WHERE sender=? AND sent>?)
-      RETURNING id`,data.to,message,now,...auth,data.to,now-visible,now-idleLimit,id,now-2000).first();
+      RETURNING id`,data.to,message,now,...auth,data.to,now-visible,now-serverIdleLimit,id,now-2000).first();
     if(!sent)return error('Wait a moment and check that your teammate is online.',409);
     return reply({sent:true});
   }
@@ -106,7 +108,7 @@ export async function room(request,db){
     const allowed=`NOT EXISTS (SELECT 1 FROM team_memberships
       WHERE member=? AND team<>? AND picked_at>=?)`;
     const lock=[member,team,cutoff];
-    statements.push(sql('DELETE FROM couriers WHERE seen<=? OR played<=?',now-ttl,now-idleLimit));
+    statements.push(sql(`DELETE FROM couriers WHERE seen<=? OR ${played}<=?`,now-ttl,now-serverIdleLimit));
     // Only the same member can replace a live name, even in a full room.
     // A fresh ID and key isolate the new session from old messages and late leaves.
     statements.push(joining?
@@ -128,7 +130,7 @@ export async function room(request,db){
   }else if(op==='sync'){
     // Older clients omit active. Count their movement, never an idle heartbeat.
     statements.push(sql(`UPDATE couriers SET pose=?,seen=?,
-      played=CASE WHEN ? OR (? AND pose<>?) THEN ? ELSE played END
+      played=CASE WHEN ? OR (? AND pose<>?) THEN ? ELSE ${played} END
       WHERE ${player} RETURNING name,role`,pose,now,Number(data.active===true),
       Number(data.active===undefined),pose,now,...auth));
   }else return error('Unknown action.');
@@ -136,7 +138,7 @@ export async function room(request,db){
   const result=await db.batch([...statements,
     sql(`SELECT c.id,c.name,c.role,c.pose,c.seen,m.team FROM couriers c
       LEFT JOIN team_memberships m ON m.member=c.member
-      WHERE c.seen>? AND c.played>? AND EXISTS (SELECT 1 FROM couriers WHERE ${player}) ORDER BY c.id`,now-visible,now-idleLimit,...auth),
+      WHERE c.seen>? AND COALESCE(c.played,c.seen)>? AND EXISTS (SELECT 1 FROM couriers WHERE ${player}) ORDER BY c.id`,now-visible,now-serverIdleLimit,...auth),
     sql(`SELECT id,sender,body,sent FROM transmissions WHERE recipient=? AND sent>?
       AND EXISTS (SELECT 1 FROM couriers WHERE ${player}) ORDER BY sent`,id,now-bubbleLife,...auth),
     sql('DELETE FROM transmissions WHERE sent<=?',now-bubbleLife)

@@ -48,7 +48,9 @@ function fittingRoom(renderer){
 export function teamPicker(renderer,lookup){
   const board=$('boarding'),form=$('joinForm'),choices=$('teamChoice');
   const render=fittingRoom(renderer);
-  let back=false,request=0,timer,state,problem,restoreName,restoreRole;
+  let back=false,request=0,timer,state,problem,restoring=false;
+  // Restore a saved profile once per tab, and only into fields nobody has touched.
+  let restoreName=true,restoreRole=true;
   const callsign=$('callsign');
   callsign.addEventListener('input',()=>{restoreName=false;});
   form.addEventListener('change',e=>{if(e.target.name==='role')restoreRole=false;});
@@ -97,11 +99,13 @@ export function teamPicker(renderer,lookup){
       if(id!==request||!board.open)return;
       state=result;
       // A late lookup or Sunday refresh must not overwrite edits in progress.
-      if(state.profile){
-        if(restoreName)callsign.value=state.profile.name;
-        if(restoreRole)form.elements.role.value=state.profile.role;
+      if(restoring){
+        if(state.profile){
+          if(restoreName&&!callsign.value)callsign.value=state.profile.name;
+          if(restoreRole)form.elements.role.value=state.profile.role;
+        }
+        restoreName=restoreRole=restoring=false;
       }
-      restoreName=restoreRole=false;
       for(const input of form.elements.team)input.checked=input.value===state.team;
       board.classList.toggle('locked',!state.canPick);
       choices.disabled=!state.canPick;
@@ -117,7 +121,7 @@ export function teamPicker(renderer,lookup){
     }
   }
   function open(restore=false){
-    restoreName=restoreRole=restore;
+    restoring=restore;
     back=false;
     preview();
     refresh();

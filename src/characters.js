@@ -591,7 +591,9 @@ export function createPeer(){
     player,setRole,setTeam:kit.setTeam,
     fade(alpha){
       for(const [material,opacity] of finishes){
-        material.transparent=true
+        // Three.js compiles opaque materials without alpha, so switching
+        // needs a new shader once or the part stays solid while fading.
+        if(!material.transparent){material.transparent=true;material.needsUpdate=true;}
         material.depthWrite=false
         material.opacity=opacity*alpha
       }
