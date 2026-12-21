@@ -114,7 +114,7 @@
       <div class="boardTools"><label class="language"><span>Language</span><select data-language><option lang="en" value="en">English</option><option lang="es" value="es">Español</option></select></label>
       <button id="dismissBoard" type="button" aria-label="Close boarding pass">×</button></div>
     </div>
-    <p id="crewHint">Players see your nickname, uniform and movement. Keep personal details out of your call sign.</p>
+    <p id="crewHint">Players see your nickname, uniform and movement. Use a nickname without personal details. Reusing your name moves that courier here.</p>
     <form id="joinForm" aria-describedby="joinError">
       <div id="courierDetails">
       <label for="callsign">Call sign
@@ -178,10 +178,10 @@
       <p>The game keeps prompts, answers, collected books and unsent chat drafts in this tab. Reloading clears them. Your browser can save your language, motion setting, guest ID and downloaded model. Clearing site data removes those local copies.</p>
       <h3>AI and hosting</h3>
       <p>SmolLM2 runs on your device. Hugging Face serves the model files. Like the hosting providers, ChatGPT Sites and Cloudflare, it can receive your IP address and browser information. The game sends no prompts or chat drafts with downloads or the optional OpenAI access check.</p>
-      <h3>Your team</h3>
-      <p>Opening the boarding pass sends a random guest ID to check your team, even if you then play solo. The server uses a hash of your Site account ID when available, otherwise a hash of your guest ID. It keeps that hash, your team and the time you chose it to enforce Sunday switches. This record has no automatic expiry. Clearing browser data does not delete it.</p>
+      <h3>Your boarding pass</h3>
+      <p>Opening the boarding pass sends a random guest ID. The server uses a hash of your Site account ID when available, otherwise a hash of the guest ID. It keeps this hash, your last nickname and role, your team and its pick time to restore your pass and enforce Sunday switches. This record has no automatic expiry. Clearing browser data does not delete it.</p>
       <h3>In the shared station</h3>
-      <p>When you join, others see your nickname, role, team, movement and force field. Cloudflare D1 stores these details, a session ID, a hashed session key and your last activity time. Leaving removes your session and its messages. After 45 seconds of inactivity, the session expires and the next join or profile update clears it.</p>
+      <p>Players see your nickname, role, team, movement and force field. Cloudflare D1 stores these details, a session ID, a hashed session key and the times of your last connection and activity. Leaving or moving your courier to a new tab removes the old session and its messages. Sessions expire after 45 seconds without a connection or 5 minutes without play. Expired sessions are cleared on the next join or profile update.</p>
       <h3>Player messages</h3>
       <p>Only the robot rewrite you confirm goes to the server. It checks the text and stores it with the sender, recipient and time in D1. Only the selected player can receive it for up to 18 seconds. Later room activity clears expired messages. Messages are not end-to-end encrypted. A recipient can save a copy.</p>
     </section>

@@ -5,6 +5,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {FieldContact,FieldPower,FieldRelay} from '../src/field.js';
 import worker from '../src/server.js';
 import {validName,friendly} from '../src/conduct.js';
+import {idleGrace} from '../src/presence.js';
 
 const origin='https://station.example',pose=[-.62,0,1.33,2.86,0,0,0,0];
 const auth=({id,key})=>({id,key});
@@ -252,3 +253,115 @@ for(const scenario of ['last charge','release after contact','release before res
     assert.equal(incoming.sample(target,next,.53),undefined);
   });
 }
+
+test('a returning account restores its last saved courier without spending a Sunday switch',async t=>{
+  let now=Date.parse('2026-01-03T23:59:59Z');
+  t.mock.method(Date,'now',()=>now);
+  const {request}=setup(t);
+  const guest=crypto.randomUUID();
+  const user='account-A';
+  const setupData={guest,name:'Nova',team:'kilo',role:'engineer'};
+  const a=await request({op:'join',...setupData},200,user);
+  await request({op:'leave',...auth(a)});
+  now+=1000;
+  const check=(id=user)=>request({op:'team',guest:crypto.randomUUID()},200,id);
+  assert.deepEqual((await check()).profile,{name:'Nova',role:'engineer'});
+  assert.equal((await check()).team,'kilo');
+  assert.equal((await check('account-B')).profile,null);
+  assert.equal((await request({op:'team',guest})).profile,null);
+  const b=await request({op:'join',...setupData,guest:crypto.randomUUID()},200,user);
+  await request({...setupData,op:'profile',...auth(b),name:'Vega',role:'healer'},200,user);
+  assert.deepEqual((await check()).profile,{name:'Vega',role:'healer'});
+  assert.equal((await check()).canPick,true);
+  await request({...setupData,op:'profile',...auth(b),team:'codex'},200,user);
+  assert.equal((await check()).canPick,false);
+});
+
+test('same-name transfer rotates the session, protects messages and keeps the other tab',async t=>{
+  const {request,sync}=setup(t);
+  const join=(name,status=200,user='account-A',team='qwen')=>request({
+    op:'join',guest:crypto.randomUUID(),name,role:'engineer',team},status,user);
+  const a=await join('Nova'),other=await join('Vega');
+  await join('NOVA',409,'account-B');
+  await join('Nova',409,'account-A','grok');
+  await join('Lyra',409);
+  await request({op:'say',...auth(other),to:a.id,robot:'Greetings, unit!'});
+  const moved=await join('nova');
+  assert.notEqual(moved.id,a.id);
+  assert.notEqual(moved.key,a.key);
+  await sync(a,401);
+  await request({op:'leave',...auth(a)});
+  assert.deepEqual((await sync(moved)).messages,[]);
+  assert.deepEqual((await sync(other)).peers.map(p=>p.id),[moved.id]);
+  await request({op:'leave',...auth(moved)});
+  await join('Nova',200,'account-B');
+  await join('Nova',409);
+});
+
+test('guest tabs share one team, two seats and the last successful profile',async t=>{
+  const {request,join,sync}=setup(t);
+  const guest=crypto.randomUUID();
+  const add=(name,status=200)=>request({op:'join',guest,name,team:'devin',role:'healer'},status);
+  const first=await add('Nova');
+  await add('Lyra');
+  await add('Vega',409);
+  assert.deepEqual((await request({op:'team',guest})).profile,{name:'Lyra',role:'healer'});
+  await request({op:'join',guest,name:'Nova',team:'mistral',role:'tank'},409);
+  await sync(first);
+  for(let i=0;i<10;i++)await join('Guest '+i);
+  await add('Nova');
+  await sync(first,401);
+  await join('Nova','tank',409);
+});
+
+test('heartbeats alone cannot keep a courier, name or seat after five minutes',async t=>{
+  let now=Date.parse('2026-01-03T00:00:00Z');
+  t.mock.method(Date,'now',()=>now);
+  const {join,request,sync}=setup(t);
+  const idle=await join('Nova'),active=await join('Vega');
+  const pulse=(player,playing,status=200)=>request({op:'sync',...auth(player),active:playing},status);
+  // The server allows a short grace past the client's five minutes for late polls.
+  for(let i=0;i<29;i++){
+    now+=10000;
+    await pulse(idle,false);
+    await pulse(active,true);
+  }
+  for(let i=0;i<idleGrace/5000;i++){
+    now+=5000;
+    await pulse(idle,false);
+    await pulse(active,true);
+  }
+  now+=9999;
+  assert.equal((await pulse(active,false)).peers[0].id,idle.id);
+  now++;
+  assert.deepEqual((await pulse(active,false)).peers,[]);
+  await pulse(idle,true,401);
+  const fresh=await join('Nova');
+  assert.deepEqual((await sync(active)).peers.map(p=>p.id),[fresh.id]);
+});
+
+test('play reported on the poll after five minutes keeps the courier',async t=>{
+  let now=Date.parse('2026-01-03T00:00:00Z');
+  t.mock.method(Date,'now',()=>now);
+  const {join,request}=setup(t);
+  const late=await join('Nova'),other=await join('Vega');
+  const pulse=(player,playing,status=200)=>request({op:'sync',...auth(player),active:playing},status);
+  for(let i=0;i<30;i++){
+    now+=10000;
+    await pulse(late,false);
+    await pulse(other,true);
+  }
+  // Input just before the client limit arrives a poll later, past five minutes.
+  now+=2000;
+  await pulse(late,true);
+  assert.deepEqual((await pulse(other,true)).peers.map(p=>p.id),[late.id]);
+});
+
+test('couriers saved by an older worker without a play time can still sync',async t=>{
+  const {join,sync,database}=setup(t);
+  const a=await join('Nova'),b=await join('Vega');
+  database.prepare('UPDATE couriers SET played=NULL WHERE id=?').run(a.id);
+  assert.deepEqual((await sync(a)).peers.map(p=>p.id),[b.id]);
+  assert.deepEqual((await sync(b)).peers.map(p=>p.id),[a.id]);
+  assert.notEqual(database.prepare('SELECT played FROM couriers WHERE id=?').get(a.id).played,null);
+});

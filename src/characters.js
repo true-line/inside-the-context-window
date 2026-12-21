@@ -586,8 +586,18 @@ export function createPeer(){
     owned.add(node.geometry).add(node.material)
     if(node.isInstancedMesh)owned.add(node)
   })
+  const finishes=[...owned].filter(item=>item.isMaterial).map(material=>[material,material.opacity])
   return {
     player,setRole,setTeam:kit.setTeam,
+    fade(alpha){
+      for(const [material,opacity] of finishes){
+        // Three.js compiles opaque materials without alpha, so switching
+        // needs a new shader once or the part stays solid while fading.
+        if(!material.transparent){material.transparent=true;material.needsUpdate=true;}
+        material.depthWrite=false
+        material.opacity=opacity*alpha
+      }
+    },
     animate(t,dt,speed=0,jump=false,talking=false,thrust=false,returning=false){
       update(t,dt,speed,jump,thrust,returning)
     },

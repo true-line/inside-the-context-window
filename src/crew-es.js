@@ -1,4 +1,6 @@
 export default {
+  'Two couriers are active. Rejoin by name or leave one first.':'Ya tienes dos personajes activos. Usa uno de esos alias o desconecta a uno primero.',
+  'Disconnected after 5 minutes of inactivity. Select Join to return.':'Te desconectaste tras 5 minutos sin jugar. Selecciona «Unirse» para volver.',
   Scout:'Explorador',
   Healer:'Sanador',
   Tank:'Tanque',
